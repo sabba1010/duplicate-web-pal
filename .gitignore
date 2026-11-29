@@ -15,9 +15,12 @@ dist-ssr
 .tanstack/**
 .nitro
 *.local
+<<<<<<< HEAD
 .env
 .env.*
 *.env
+=======
+>>>>>>> 8274b1dfebbd13e18a4b52f00b3672e1c0a88348
 
 # Wrangler / Cloudflare
 .wrangler/
