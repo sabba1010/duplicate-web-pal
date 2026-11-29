@@ -10,6 +10,8 @@ import {
   AlertCircle,
   ExternalLink,
   CalendarCheck,
+  CalendarClock,
+  Ban,
   Sparkles,
   MessageSquare,
   Globe,
@@ -17,11 +19,29 @@ import {
 import { API_BASE } from "@/lib/api";
 import {
   DAYS_OF_WEEK,
+  DEFAULT_MENTOR_CAPACITY,
   formatTime12h,
   type AvailableSlot,
   type DayOfWeek,
+  type MentorCapacity,
 } from "../../Mentor/MentorAvailabilityView";
 import type { MentorSessionItem } from "../../Mentor/MentorSessionsView";
+
+interface MentorCapacityStats {
+  todaySessions: number;
+  thisWeekSessions: number;
+  activeStudentsCount: number;
+  activeStudentIds: string[];
+  dailyCounts: Record<string, number>;
+  weeklyCounts: Record<string, number>;
+  slotBookingCounts?: Record<string, { count: number; studentIds: string[] }>;
+  upcomingBookedSlots: {
+    sessionDate: string;
+    day: string;
+    startTime: string;
+    endTime: string;
+  }[];
+}
 
 interface MentorItem {
   _id: string;
@@ -33,6 +53,18 @@ interface MentorItem {
   bio?: string;
   availableSlots?: AvailableSlot[];
   timezone?: string;
+  mentorCapacity?: MentorCapacity;
+  capacityStats?: MentorCapacityStats;
+}
+
+function getUtcWeekStartIso(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  const utcDay = d.getUTCDay();
+  const diffToMon = (utcDay + 6) % 7;
+  const mon = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - diffToMon)
+  );
+  return mon.toISOString().split("T")[0];
 }
 
 const DAY_NAME_TO_JS: Record<DayOfWeek, number> = {
@@ -77,6 +109,19 @@ export function StudentCommunityView() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDay, setSelectedDay] = useState<"All" | DayOfWeek>("All");
+  const [currentUserId, setCurrentUserId] = useState<string>("");
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("goc_user");
+      if (stored) {
+        const u = JSON.parse(stored);
+        setCurrentUserId(String(u?._id || u?.id || ""));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   // Booking Modal State
   const [bookingMentor, setBookingMentor] = useState<MentorItem | null>(null);
@@ -87,7 +132,19 @@ export function StudentCommunityView() {
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [bookingError, setBookingError] = useState("");
   const [bannerSuccess, setBannerSuccess] = useState("");
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  // Reschedule modal state
+  const [rescheduleSession, setRescheduleSession] = useState<MentorSessionItem | null>(null);
+  const [rescheduleSlotIdx, setRescheduleSlotIdx] = useState(0);
+  const [rescheduleDateIso, setRescheduleDateIso] = useState("");
+  const [rescheduleReason, setRescheduleReason] = useState("");
+  const [rescheduleError, setRescheduleError] = useState("");
+  const [submittingReschedule, setSubmittingReschedule] = useState(false);
+
+  // Cancel modal state
+  const [cancelSession, setCancelSession] = useState<MentorSessionItem | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [submittingCancel, setSubmittingCancel] = useState(false);
 
   const fetchMentors = async () => {
     try {
@@ -155,16 +212,70 @@ export function StudentCommunityView() {
 
   const activeSlot = bookingMentor?.availableSlots?.[selectedSlotIdx] || null;
 
-  const upcomingDates = useMemo(() => {
-    if (!activeSlot) return [];
-    return getUpcomingDatesForDay(activeSlot.day, 4);
-  }, [activeSlot]);
+  const upcomingDateOptions = useMemo(() => {
+    if (!activeSlot || !bookingMentor) return [];
+    const cap = bookingMentor.mentorCapacity || DEFAULT_MENTOR_CAPACITY;
+    const stats = bookingMentor.capacityStats;
+    const slotMax = activeSlot.maxStudents ?? 1;
+    const dates = getUpcomingDatesForDay(activeSlot.day, 4);
+
+    return dates.map((d) => {
+      const slotKey = `${d.iso}|${activeSlot.startTime}|${activeSlot.endTime}`;
+      const slotInfo = stats?.slotBookingCounts?.[slotKey];
+      const slotBookedCount =
+        slotInfo?.count ??
+        (stats?.upcomingBookedSlots || []).filter(
+          (b) =>
+            b.sessionDate === d.iso &&
+            b.startTime === activeSlot.startTime &&
+            b.endTime === activeSlot.endTime
+        ).length;
+
+      const userAlreadyBooked = Boolean(
+        currentUserId && slotInfo?.studentIds?.includes(currentUserId)
+      );
+      const slotFull = slotBookedCount >= slotMax;
+      const slotAlreadyOpen = slotBookedCount > 0;
+
+      const dayCount = stats?.dailyCounts?.[d.iso] || 0;
+      const dayFull =
+        !slotAlreadyOpen &&
+        cap.maxSessionsPerDay > 0 &&
+        dayCount >= cap.maxSessionsPerDay;
+      const weekKey = getUtcWeekStartIso(d.iso);
+      const weekCount = stats?.weeklyCounts?.[weekKey] || 0;
+      const weekFull =
+        !slotAlreadyOpen &&
+        cap.maxSessionsPerWeek > 0 &&
+        weekCount >= cap.maxSessionsPerWeek;
+
+      let disabledReason = "";
+      if (userAlreadyBooked) disabledReason = "You Booked";
+      else if (slotFull) disabledReason = slotMax > 1 ? "Slot Full" : "Booked";
+      else if (dayFull) disabledReason = "Day Full";
+      else if (weekFull) disabledReason = "Week Full";
+
+      const seatsLeft = Math.max(0, slotMax - slotBookedCount);
+
+      return {
+        ...d,
+        disabled: Boolean(disabledReason),
+        disabledReason,
+        seatsLeft,
+        slotMax,
+      };
+    });
+  }, [activeSlot, bookingMentor, currentUserId]);
 
   useEffect(() => {
-    if (upcomingDates.length > 0 && !upcomingDates.some((d) => d.iso === selectedDateIso)) {
-      setSelectedDateIso(upcomingDates[0].iso);
+    const currentIsValid = upcomingDateOptions.some(
+      (d) => d.iso === selectedDateIso && !d.disabled
+    );
+    if (!currentIsValid) {
+      const firstOpen = upcomingDateOptions.find((d) => !d.disabled);
+      setSelectedDateIso(firstOpen?.iso || "");
     }
-  }, [upcomingDates, selectedDateIso]);
+  }, [upcomingDateOptions, selectedDateIso]);
 
   const handleBookSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -215,6 +326,8 @@ export function StudentCommunityView() {
       } else {
         await fetchMySessions();
       }
+      // Refresh mentors list so live capacity counters update immediately
+      fetchMentors();
 
       setBookingMentor(null);
       setSubTab("sessions");
@@ -230,30 +343,178 @@ export function StudentCommunityView() {
     }
   };
 
-  const handleCancelSession = async (sessionId: string) => {
+  // Reschedule helpers for Student
+  const rescheduleMentorObj = useMemo(() => {
+    if (!rescheduleSession) return null;
+    return (
+      mentors.find((m) => m._id === rescheduleSession.mentor?._id) || null
+    );
+  }, [rescheduleSession, mentors]);
+
+  const activeRescheduleSlot =
+    rescheduleMentorObj?.availableSlots?.[rescheduleSlotIdx] || null;
+
+  const rescheduleDateOptions = useMemo(() => {
+    if (!activeRescheduleSlot || !rescheduleMentorObj || !rescheduleSession) {
+      return [];
+    }
+    const cap = rescheduleMentorObj.mentorCapacity || DEFAULT_MENTOR_CAPACITY;
+    const stats = rescheduleMentorObj.capacityStats;
+    const slotMax = activeRescheduleSlot.maxStudents ?? 1;
+    const currentDateIso = new Date(rescheduleSession.sessionDate)
+      .toISOString()
+      .split("T")[0];
+    const dates = getUpcomingDatesForDay(activeRescheduleSlot.day, 4);
+
+    return dates.map((d) => {
+      const isCurrentExactSlot =
+        d.iso === currentDateIso &&
+        activeRescheduleSlot.startTime === rescheduleSession.startTime &&
+        activeRescheduleSlot.endTime === rescheduleSession.endTime;
+
+      const slotKey = `${d.iso}|${activeRescheduleSlot.startTime}|${activeRescheduleSlot.endTime}`;
+      const slotInfo = stats?.slotBookingCounts?.[slotKey];
+      const slotBookedCount = slotInfo?.count ?? 0;
+      const userAlreadyBooked = Boolean(
+        currentUserId &&
+          !isCurrentExactSlot &&
+          slotInfo?.studentIds?.includes(currentUserId)
+      );
+      const slotFull = !isCurrentExactSlot && slotBookedCount >= slotMax;
+      const slotAlreadyOpen = slotBookedCount > 0;
+
+      const dayCount = stats?.dailyCounts?.[d.iso] || 0;
+      const dayFull =
+        !slotAlreadyOpen &&
+        d.iso !== currentDateIso &&
+        cap.maxSessionsPerDay > 0 &&
+        dayCount >= cap.maxSessionsPerDay;
+
+      const weekKey = getUtcWeekStartIso(d.iso);
+      const weekCount = stats?.weeklyCounts?.[weekKey] || 0;
+      const currentWeekKey = getUtcWeekStartIso(currentDateIso);
+      const weekFull =
+        !slotAlreadyOpen &&
+        weekKey !== currentWeekKey &&
+        cap.maxSessionsPerWeek > 0 &&
+        weekCount >= cap.maxSessionsPerWeek;
+
+      let disabledReason = "";
+      if (isCurrentExactSlot) disabledReason = "Current";
+      else if (userAlreadyBooked) disabledReason = "Booked";
+      else if (slotFull) disabledReason = slotMax > 1 ? "Slot Full" : "Booked";
+      else if (dayFull) disabledReason = "Day Full";
+      else if (weekFull) disabledReason = "Week Full";
+
+      const seatsLeft = Math.max(0, slotMax - slotBookedCount);
+
+      return {
+        ...d,
+        disabled: Boolean(disabledReason),
+        disabledReason,
+        seatsLeft,
+        slotMax,
+      };
+    });
+  }, [activeRescheduleSlot, rescheduleMentorObj, rescheduleSession, currentUserId]);
+
+  useEffect(() => {
+    const valid = rescheduleDateOptions.some(
+      (d) => d.iso === rescheduleDateIso && !d.disabled
+    );
+    if (!valid) {
+      const firstOpen = rescheduleDateOptions.find((d) => !d.disabled);
+      setRescheduleDateIso(firstOpen?.iso || "");
+    }
+  }, [rescheduleDateOptions, rescheduleDateIso]);
+
+  const openRescheduleModal = (session: MentorSessionItem) => {
+    setRescheduleSession(session);
+    setRescheduleSlotIdx(0);
+    setRescheduleDateIso("");
+    setRescheduleReason("");
+    setRescheduleError("");
+  };
+
+  const handleConfirmReschedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleSession || !activeRescheduleSlot || !rescheduleDateIso) return;
     const token = localStorage.getItem("goc_token");
     if (!token) return;
 
-    setCancellingId(sessionId);
+    setRescheduleError("");
+    setSubmittingReschedule(true);
     try {
-      const res = await fetch(`${API_BASE}/api/mentorship/${sessionId}/status`, {
+      const res = await fetch(
+        `${API_BASE}/api/mentorship/${rescheduleSession._id}/reschedule`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            day: activeRescheduleSlot.day,
+            startTime: activeRescheduleSlot.startTime,
+            endTime: activeRescheduleSlot.endTime,
+            sessionDate: rescheduleDateIso,
+            reason: rescheduleReason.trim(),
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Could not reschedule meeting");
+      }
+
+      setRescheduleSession(null);
+      await Promise.all([fetchMySessions(), fetchMentors()]);
+      setBannerSuccess(
+        "Meeting rescheduled successfully! Your previous slot is now free again."
+      );
+      window.dispatchEvent(new Event("goc_user_updated"));
+      setTimeout(() => setBannerSuccess(""), 5000);
+    } catch (err: any) {
+      setRescheduleError(err.message || "Failed to reschedule meeting.");
+    } finally {
+      setSubmittingReschedule(false);
+    }
+  };
+
+  const handleConfirmCancelSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelSession) return;
+    const token = localStorage.getItem("goc_token");
+    if (!token) return;
+
+    setSubmittingCancel(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/mentorship/${cancelSession._id}/status`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ status: "Cancelled" }),
+        body: JSON.stringify({
+          status: "Cancelled",
+          cancelReason: cancelReason.trim(),
+        }),
       });
       const data = await res.json();
       if (res.ok && data.session) {
-        setSessions((prev) =>
-          prev.map((s) => (s._id === sessionId ? data.session : s))
+        setCancelSession(null);
+        setCancelReason("");
+        await Promise.all([fetchMySessions(), fetchMentors()]);
+        setBannerSuccess(
+          "Meeting cancelled! The time slot is now free and available for booking again."
         );
+        window.dispatchEvent(new Event("goc_user_updated"));
+        setTimeout(() => setBannerSuccess(""), 5000);
       }
     } catch (err) {
       console.error("Failed to cancel session:", err);
     } finally {
-      setCancellingId(null);
+      setSubmittingCancel(false);
     }
   };
 
@@ -404,6 +665,19 @@ export function StudentCommunityView() {
                     mentor.name
                   )}`;
                 const slots = mentor.availableSlots || [];
+                const cap = mentor.mentorCapacity || DEFAULT_MENTOR_CAPACITY;
+                const stats = mentor.capacityStats;
+                const activeStudents = stats?.activeStudentsCount ?? 0;
+                const alreadyGuided = Boolean(
+                  currentUserId &&
+                    (stats?.activeStudentIds || []).includes(currentUserId)
+                );
+                const isAtStudentLimit =
+                  cap.maxActiveStudents > 0 &&
+                  activeStudents >= cap.maxActiveStudents &&
+                  !alreadyGuided;
+                const isPaused = cap.acceptingBookings === false;
+                const canBook = slots.length > 0 && !isPaused && !isAtStudentLimit;
 
                 return (
                   <div
@@ -420,9 +694,20 @@ export function StudentCommunityView() {
                         <div className="text-[15px] font-black text-[#2a2026] truncate">
                           {mentor.name}
                         </div>
-                        <div className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2 py-0.5 rounded-full">
-                          <Sparkles className="w-2.5 h-2.5" />
-                          MENTOR
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2 py-0.5 rounded-full">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            MENTOR
+                          </span>
+                          {isPaused ? (
+                            <span className="text-[9.5px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                              Paused
+                            </span>
+                          ) : isAtStudentLimit ? (
+                            <span className="text-[9.5px] font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                              Full
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -433,7 +718,7 @@ export function StudentCommunityView() {
                     </div>
 
                     {/* Available Time Slots */}
-                    <div className="mb-[14px] pt-[10px] border-t border-[#f9f0f5] space-y-1.5">
+                    <div className="mb-[12px] pt-[10px] border-t border-[#f9f0f5] space-y-1.5">
                       <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
                         <span className="flex items-center gap-1 text-[#cf3478]">
                           <Clock className="w-3 h-3" /> Available Slots
@@ -458,6 +743,9 @@ export function StudentCommunityView() {
                             >
                               {slot.day.slice(0, 3)} {formatTime12h(slot.startTime)}–
                               {formatTime12h(slot.endTime)}
+                              {(slot.maxStudents ?? 1) > 1
+                                ? ` · ${slot.maxStudents} seats`
+                                : ""}
                             </span>
                           ))}
                           {slots.length > 4 && (
@@ -469,21 +757,46 @@ export function StudentCommunityView() {
                       )}
                     </div>
 
+                    {/* Capacity Summary Pills */}
+                    <div className="mb-[14px] flex flex-wrap gap-1.5 text-[9.5px] font-bold text-[#8b7e85]">
+                      <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                        {cap.maxSessionsPerDay > 0
+                          ? `Max ${cap.maxSessionsPerDay}/day`
+                          : "Unlimited/day"}
+                      </span>
+                      <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                        {cap.maxSessionsPerWeek > 0
+                          ? `${stats?.thisWeekSessions ?? 0}/${cap.maxSessionsPerWeek} this wk`
+                          : "Unlimited/wk"}
+                      </span>
+                      <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                        {cap.maxActiveStudents > 0
+                          ? `${activeStudents}/${cap.maxActiveStudents} students`
+                          : `${activeStudents} students`}
+                      </span>
+                    </div>
+
                     {/* Book Session Button */}
                     <div className="mt-auto">
                       <button
                         type="button"
-                        disabled={slots.length === 0}
+                        disabled={!canBook}
                         onClick={() => openBookingModal(mentor)}
                         className={`w-full py-[10px] rounded-full text-[12px] font-extrabold transition-colors flex items-center justify-center gap-1.5 ${
-                          slots.length > 0
+                          canBook
                             ? "bg-[#f14f98] text-white hover:bg-[#cf3478] cursor-pointer shadow-xs"
                             : "bg-gray-100 text-gray-400 cursor-not-allowed"
                         }`}
                       >
                         <Calendar className="w-[14px] h-[14px]" />
                         <span>
-                          {slots.length > 0 ? "Book 1:1 Session" : "No Available Slots"}
+                          {isPaused
+                            ? "Bookings Paused"
+                            : isAtStudentLimit
+                              ? "Student Capacity Full"
+                              : slots.length > 0
+                                ? "Book 1:1 Session"
+                                : "No Available Slots"}
                         </span>
                       </button>
                     </div>
@@ -564,23 +877,41 @@ export function StudentCommunityView() {
                         </div>
                       </div>
 
-                      <span
-                        className={`text-[10.5px] font-black uppercase tracking-wider px-3 py-1 rounded-full border self-start sm:self-center shrink-0 ${
-                          session.status === "Accepted"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : session.status === "Pending"
-                              ? "bg-amber-50 text-amber-700 border-amber-200"
-                              : "bg-rose-50 text-rose-600 border-rose-200"
-                        }`}
-                      >
-                        {session.status}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center shrink-0">
+                        {session.rescheduledFrom?.sessionDate && (
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200">
+                            Rescheduled
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10.5px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
+                            session.status === "Accepted"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : session.status === "Pending"
+                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                : session.status === "Cancelled"
+                                  ? "bg-gray-100 text-gray-600 border-gray-200"
+                                  : "bg-rose-50 text-rose-600 border-rose-200"
+                          }`}
+                        >
+                          {session.status}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="bg-[#fff7fa]/70 border border-[#f1e4e9] rounded-xl p-3.5 space-y-1.5">
                       <div className="text-[13px] font-extrabold text-[#2a2026]">
                         Topic: {session.topic}
                       </div>
+                      {session.rescheduledFrom?.sessionDate && (
+                        <p className="text-[11px] font-bold text-indigo-600">
+                          Rescheduled from{" "}
+                          {formatSessionDate(session.rescheduledFrom.sessionDate)} (
+                          {formatTime12h(session.rescheduledFrom.startTime || "")} –{" "}
+                          {formatTime12h(session.rescheduledFrom.endTime || "")})
+                          {session.rescheduleReason ? ` · "${session.rescheduleReason}"` : ""}
+                        </p>
+                      )}
                       {session.notes && (
                         <p className="text-[12px] font-semibold text-[#6b5e65]">
                           Your note: {session.notes}
@@ -592,6 +923,17 @@ export function StudentCommunityView() {
                           <span>Mentor reply: {session.mentorNote}</span>
                         </p>
                       )}
+                      {session.status === "Cancelled" && (
+                        <p className="text-[11.5px] font-bold text-gray-500 pt-1">
+                          Cancelled by{" "}
+                          {session.cancelledBy === "mentor"
+                            ? "Mentor"
+                            : session.cancelledBy === "student"
+                              ? "you"
+                              : "User"}
+                          {session.cancelReason ? ` · "${session.cancelReason}"` : ""} — Slot is free for booking again.
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -600,22 +942,36 @@ export function StudentCommunityView() {
                           href={session.meetingLink}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-extrabold transition-colors"
+                          className="mr-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-extrabold transition-colors"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span>Join Meeting</span>
                         </a>
                       )}
 
-                      {session.status === "Pending" && (
-                        <button
-                          type="button"
-                          disabled={cancellingId === session._id}
-                          onClick={() => handleCancelSession(session._id)}
-                          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-rose-200 text-rose-500 hover:bg-rose-50 text-[11.5px] font-extrabold transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          {cancellingId === session._id ? "Cancelling..." : "Cancel Request"}
-                        </button>
+                      {(session.status === "Pending" || session.status === "Accepted") && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openRescheduleModal(session)}
+                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-indigo-200 text-indigo-600 hover:bg-indigo-50 text-[11.5px] font-extrabold transition-colors cursor-pointer"
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" />
+                            <span>Reschedule</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelSession(session);
+                              setCancelReason("");
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-rose-200 text-rose-500 hover:bg-rose-50 text-[11.5px] font-extrabold transition-colors cursor-pointer"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Cancel Meeting</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -691,7 +1047,20 @@ export function StudentCommunityView() {
                             : "bg-[#fff7fa]/70 text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98]"
                         }`}
                       >
-                        <div className="text-[12.5px] font-black">{slot.day}</div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12.5px] font-black">{slot.day}</span>
+                          <span
+                            className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full ${
+                              isSelected
+                                ? "bg-white/20 text-white"
+                                : "bg-white border border-[#fde8f1] text-[#8b7e85]"
+                            }`}
+                          >
+                            {(slot.maxStudents ?? 1) === 1
+                              ? "1:1"
+                              : `Max ${slot.maxStudents} students`}
+                          </span>
+                        </div>
                         <div
                           className={`text-[11px] font-bold mt-0.5 flex items-center gap-1 ${
                             isSelected ? "text-white/90" : "text-[#cf3478]"
@@ -706,31 +1075,52 @@ export function StudentCommunityView() {
                 </div>
               </div>
 
-              {/* Step 2: Pick Upcoming Date */}
-              {upcomingDates.length > 0 && (
+              {/* Step 2: Pick Upcoming Date (respecting daily/weekly/slot capacity) */}
+              {upcomingDateOptions.length > 0 && (
                 <div>
                   <label className="block text-[12px] font-extrabold text-[#2a2026] mb-2">
                     2. Choose Date ({activeSlot?.day})
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {upcomingDates.map((d) => {
-                      const isSelected = selectedDateIso === d.iso;
+                    {upcomingDateOptions.map((d) => {
+                      const isSelected = selectedDateIso === d.iso && !d.disabled;
                       return (
                         <button
                           key={d.iso}
                           type="button"
+                          disabled={d.disabled}
                           onClick={() => setSelectedDateIso(d.iso)}
-                          className={`py-2 px-2.5 rounded-xl border text-[11.5px] font-extrabold transition-colors cursor-pointer ${
-                            isSelected
-                              ? "bg-[#2a2026] text-white border-[#2a2026]"
-                              : "bg-white text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98]"
+                          className={`py-2 px-2 rounded-xl border text-[11.5px] font-extrabold transition-colors flex flex-col items-center justify-center gap-0.5 ${
+                            d.disabled
+                              ? "bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed"
+                              : isSelected
+                                ? "bg-[#2a2026] text-white border-[#2a2026] cursor-pointer"
+                                : "bg-white text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98] cursor-pointer"
                           }`}
                         >
-                          {d.label}
+                          <span>{d.label}</span>
+                          {d.disabledReason ? (
+                            <span className="text-[9px] font-black uppercase tracking-wider text-rose-500">
+                              {d.disabledReason}
+                            </span>
+                          ) : d.slotMax > 1 ? (
+                            <span
+                              className={`text-[9.5px] font-bold ${
+                                isSelected ? "text-emerald-300" : "text-emerald-600"
+                              }`}
+                            >
+                              {d.seatsLeft}/{d.slotMax} left
+                            </span>
+                          ) : null}
                         </button>
                       );
                     })}
                   </div>
+                  {upcomingDateOptions.every((d) => d.disabled) && (
+                    <p className="mt-2 text-[11.5px] font-bold text-rose-500">
+                      All upcoming dates for this slot have reached capacity. Try selecting another time slot.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -772,7 +1162,7 @@ export function StudentCommunityView() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingBooking}
+                  disabled={submittingBooking || !selectedDateIso}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#f14f98] hover:bg-[#cf3478] text-white text-[12.5px] font-extrabold shadow-sm disabled:opacity-50 cursor-pointer"
                 >
                   {submittingBooking ? (
@@ -786,6 +1176,235 @@ export function StudentCommunityView() {
                       <span>Confirm Booking</span>
                     </>
                   )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reschedule Meeting Modal */}
+      {rescheduleSession && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[26px] border border-[#f1e4e9] shadow-2xl w-full max-w-[520px] max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-[#f1e4e9] bg-[#fff7fa] flex items-center justify-between gap-3 sticky top-0">
+              <div>
+                <h3 className="text-[15px] font-black text-[#2a2026]">
+                  Reschedule Session with {rescheduleSession.mentor?.name}
+                </h3>
+                <p className="text-[11px] font-semibold text-[#8b7e85]">
+                  Previous slot will immediately become free for booking again.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRescheduleSession(null)}
+                className="p-1.5 rounded-full text-[#8b7e85] hover:bg-pink-100/60 cursor-pointer"
+                aria-label="Close reschedule modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmReschedule} className="p-6 space-y-5">
+              {rescheduleError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-[12px] font-bold">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{rescheduleError}</span>
+                </div>
+              )}
+
+              {!rescheduleMentorObj ||
+              (rescheduleMentorObj.availableSlots || []).length === 0 ? (
+                <p className="text-[12.5px] font-semibold text-[#8b7e85]">
+                  This mentor currently has no available time slots configured.
+                </p>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-extrabold text-[#2a2026] mb-2">
+                      1. Choose New Time Slot
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {(rescheduleMentorObj.availableSlots || []).map((slot, idx) => {
+                        const isSelected = rescheduleSlotIdx === idx;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setRescheduleSlotIdx(idx)}
+                            className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-[#f14f98] text-white border-[#f14f98]"
+                                : "bg-[#fff7fa]/70 text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98]"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[12.5px] font-black">{slot.day}</span>
+                              <span
+                                className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full ${
+                                  isSelected
+                                    ? "bg-white/20 text-white"
+                                    : "bg-white border border-[#fde8f1] text-[#8b7e85]"
+                                }`}
+                              >
+                                {(slot.maxStudents ?? 1) === 1
+                                  ? "1:1"
+                                  : `Max ${slot.maxStudents} students`}
+                              </span>
+                            </div>
+                            <div
+                              className={`text-[11px] font-bold mt-0.5 flex items-center gap-1 ${
+                                isSelected ? "text-white/90" : "text-[#cf3478]"
+                              }`}
+                            >
+                              <Clock className="w-3 h-3" />
+                              {formatTime12h(slot.startTime)} – {formatTime12h(slot.endTime)}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {rescheduleDateOptions.length > 0 && (
+                    <div>
+                      <label className="block text-[12px] font-extrabold text-[#2a2026] mb-2">
+                        2. Choose New Date ({activeRescheduleSlot?.day})
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {rescheduleDateOptions.map((d) => {
+                          const isSelected = rescheduleDateIso === d.iso && !d.disabled;
+                          return (
+                            <button
+                              key={d.iso}
+                              type="button"
+                              disabled={d.disabled}
+                              onClick={() => setRescheduleDateIso(d.iso)}
+                              className={`py-2 px-2 rounded-xl border text-[11.5px] font-extrabold transition-colors flex flex-col items-center justify-center gap-0.5 ${
+                                d.disabled
+                                  ? "bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed"
+                                  : isSelected
+                                    ? "bg-[#2a2026] text-white border-[#2a2026] cursor-pointer"
+                                    : "bg-white text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98] cursor-pointer"
+                              }`}
+                            >
+                              <span>{d.label}</span>
+                              {d.disabledReason ? (
+                                <span className="text-[9px] font-black uppercase tracking-wider text-rose-500">
+                                  {d.disabledReason}
+                                </span>
+                              ) : d.slotMax > 1 ? (
+                                <span
+                                  className={`text-[9.5px] font-bold ${
+                                    isSelected ? "text-emerald-300" : "text-emerald-600"
+                                  }`}
+                                >
+                                  {d.seatsLeft}/{d.slotMax} left
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+                      Reason for Rescheduling (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={rescheduleReason}
+                      onChange={(e) => setRescheduleReason(e.target.value)}
+                      placeholder="e.g. Exam conflict, requesting a different day"
+                      className="w-full text-[12.5px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-xl px-3.5 py-2.5 outline-none focus:border-[#f14f98]"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#f9f0f5]">
+                <button
+                  type="button"
+                  onClick={() => setRescheduleSession(null)}
+                  className="px-4 py-2 rounded-full border border-[#f1e4e9] text-[#8b7e85] text-[12px] font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReschedule || !rescheduleDateIso}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#f14f98] hover:bg-[#cf3478] text-white text-[12px] font-extrabold disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingReschedule ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CalendarClock className="w-3.5 h-3.5" />
+                  )}
+                  <span>Confirm Reschedule</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Meeting Modal */}
+      {cancelSession && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[26px] border border-[#f1e4e9] shadow-2xl w-full max-w-[440px]">
+            <div className="px-6 py-4 border-b border-[#f1e4e9] bg-rose-50/70 flex items-center justify-between">
+              <h3 className="text-[15px] font-black text-rose-700">
+                Cancel Mentoring Session?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCancelSession(null)}
+                className="p-1.5 rounded-full text-rose-400 hover:bg-rose-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmCancelSession} className="p-6 space-y-4">
+              <p className="text-[12.5px] font-semibold text-[#6b5e65] leading-relaxed">
+                Are you sure you want to cancel your session with{" "}
+                <strong className="text-[#2a2026]">{cancelSession.mentor?.name}</strong>{" "}
+                on {formatSessionDate(cancelSession.sessionDate)}? Cancelling will
+                immediately free this time slot for booking again.
+              </p>
+              <div>
+                <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+                  Reason (optional)
+                </label>
+                <input
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. Something came up, will rebook soon"
+                  className="w-full text-[12.5px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-xl px-3.5 py-2.5 outline-none focus:border-rose-400"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCancelSession(null)}
+                  className="px-4 py-2 rounded-full border border-[#f1e4e9] text-[#8b7e85] text-[12px] font-bold cursor-pointer"
+                >
+                  Keep Session
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingCancel}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-[12px] font-extrabold disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingCancel ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Ban className="w-3.5 h-3.5" />
+                  )}
+                  <span>Confirm Cancel</span>
                 </button>
               </div>
             </form>

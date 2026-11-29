@@ -3,6 +3,7 @@ import {
   CalendarClock,
   Clock,
   Plus,
+  Minus,
   Trash2,
   Check,
   AlertCircle,
@@ -11,6 +12,9 @@ import {
   RotateCcw,
   Globe,
   Sparkles,
+  Users,
+  Gauge,
+  CalendarDays,
 } from "lucide-react";
 import { API_BASE } from "../../lib/api";
 
@@ -31,7 +35,28 @@ export interface AvailableSlot {
   day: DayOfWeek;
   startTime: string; // "HH:MM" 24-hour
   endTime: string;   // "HH:MM" 24-hour
+  maxStudents?: number; // Number of students allowed in this specific slot (default 1)
 }
+
+export interface MentorCapacity {
+  maxSessionsPerDay: number;   // 0 = unlimited
+  maxSessionsPerWeek: number;  // 0 = unlimited
+  maxActiveStudents: number;   // 0 = unlimited
+  acceptingBookings: boolean;
+}
+
+export interface CapacityUsage {
+  todaySessions: number;
+  thisWeekSessions: number;
+  activeStudentsCount: number;
+}
+
+export const DEFAULT_MENTOR_CAPACITY: MentorCapacity = {
+  maxSessionsPerDay: 3,
+  maxSessionsPerWeek: 10,
+  maxActiveStudents: 10,
+  acceptingBookings: true,
+};
 
 const COMMON_TIMEZONES = [
   "Asia/Dhaka",
@@ -100,13 +125,22 @@ function detectBrowserTimezone(): string {
 interface MentorAvailabilityViewProps {
   initialSlots: AvailableSlot[];
   initialTimezone: string;
+  initialCapacity: MentorCapacity;
+  capacityUsage?: CapacityUsage | null;
   hasToken: boolean;
-  onSaved: (slots: AvailableSlot[], timezone: string, updatedUser?: any) => void;
+  onSaved: (
+    slots: AvailableSlot[],
+    timezone: string,
+    capacity: MentorCapacity,
+    updatedUser?: any
+  ) => void;
 }
 
 export function MentorAvailabilityView({
   initialSlots,
   initialTimezone,
+  initialCapacity,
+  capacityUsage,
   hasToken,
   onSaved,
 }: MentorAvailabilityViewProps) {
@@ -120,6 +154,9 @@ export function MentorAvailabilityView({
   const [slots, setSlots] = useState<AvailableSlot[]>(initialSlots || []);
   const [timezone, setTimezone] = useState<string>(
     initialTimezone && initialTimezone !== "UTC" ? initialTimezone : browserTz
+  );
+  const [capacity, setCapacity] = useState<MentorCapacity>(
+    initialCapacity || DEFAULT_MENTOR_CAPACITY
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -135,6 +172,12 @@ export function MentorAvailabilityView({
       setTimezone(initialTimezone);
     }
   }, [initialTimezone]);
+
+  useEffect(() => {
+    if (initialCapacity) {
+      setCapacity(initialCapacity);
+    }
+  }, [initialCapacity]);
 
   // Group slots by day with stable indices
   const slotsByDay = useMemo(() => {
@@ -201,6 +244,7 @@ export function MentorAvailabilityView({
           day: s.day,
           startTime: s.startTime,
           endTime: s.endTime,
+          maxStudents: s.maxStudents ?? 1,
         }))
       ),
     [initialSlots]
@@ -213,14 +257,35 @@ export function MentorAvailabilityView({
           day: s.day,
           startTime: s.startTime,
           endTime: s.endTime,
+          maxStudents: s.maxStudents ?? 1,
         }))
       ),
     [slots]
   );
 
+  const capacityIssue =
+    capacity.maxSessionsPerDay > 0 &&
+    capacity.maxSessionsPerWeek > 0 &&
+    capacity.maxSessionsPerWeek < capacity.maxSessionsPerDay
+      ? "Weekly session limit cannot be less than daily session limit."
+      : "";
+
   const hasUnsavedChanges =
     normalizedCurrent !== normalizedInitial ||
-    timezone !== (initialTimezone || browserTz);
+    timezone !== (initialTimezone || browserTz) ||
+    JSON.stringify(capacity) !==
+      JSON.stringify(initialCapacity || DEFAULT_MENTOR_CAPACITY);
+
+  const updateCapacityField = (
+    field: "maxSessionsPerDay" | "maxSessionsPerWeek" | "maxActiveStudents",
+    rawVal: number,
+    maxLimit: number
+  ) => {
+    setError("");
+    setSuccess("");
+    const clamped = Math.max(0, Math.min(maxLimit, Math.floor(isNaN(rawVal) ? 0 : rawVal)));
+    setCapacity((prev) => ({ ...prev, [field]: clamped }));
+  };
 
   const toggleDay = (day: DayOfWeek) => {
     setError("");
@@ -230,7 +295,7 @@ export function MentorAvailabilityView({
     } else {
       setSlots((prev) => [
         ...prev,
-        { day, startTime: "09:00", endTime: "12:00" },
+        { day, startTime: "09:00", endTime: "12:00", maxStudents: 1 },
       ]);
     }
   };
@@ -259,7 +324,7 @@ export function MentorAvailabilityView({
       }
     }
 
-    setSlots((prev) => [...prev, { day, startTime, endTime }]);
+    setSlots((prev) => [...prev, { day, startTime, endTime, maxStudents: 1 }]);
   };
 
   const updateSlot = (
@@ -282,6 +347,15 @@ export function MentorAvailabilityView({
     );
   };
 
+  const updateSlotMaxStudents = (index: number, rawVal: number) => {
+    setError("");
+    setSuccess("");
+    const clamped = Math.max(1, Math.min(100, Math.floor(isNaN(rawVal) ? 1 : rawVal)));
+    setSlots((prev) =>
+      prev.map((slot, i) => (i === index ? { ...slot, maxStudents: clamped } : slot))
+    );
+  };
+
   const removeSlot = (index: number) => {
     setError("");
     setSuccess("");
@@ -294,6 +368,7 @@ export function MentorAvailabilityView({
     const sourceSlots = slotsByDay[sourceDay].map((item) => ({
       startTime: item.slot.startTime,
       endTime: item.slot.endTime,
+      maxStudents: item.slot.maxStudents ?? 1,
     }));
     if (sourceSlots.length === 0) return;
 
@@ -311,7 +386,12 @@ export function MentorAvailabilityView({
     for (const d of targetDays) {
       if (d === sourceDay) continue;
       for (const s of sourceSlots) {
-        copied.push({ day: d, startTime: s.startTime, endTime: s.endTime });
+        copied.push({
+          day: d,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          maxStudents: s.maxStudents,
+        });
       }
     }
     setSlots([...remaining, ...copied]);
@@ -331,7 +411,7 @@ export function MentorAvailabilityView({
     if (preset === "weekdays") {
       setSlots(
         (["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] as DayOfWeek[]).map(
-          (day) => ({ day, startTime: "09:00", endTime: "17:00" })
+          (day) => ({ day, startTime: "09:00", endTime: "17:00", maxStudents: 1 })
         )
       );
       return;
@@ -339,7 +419,7 @@ export function MentorAvailabilityView({
     if (preset === "evenings") {
       setSlots(
         (["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] as DayOfWeek[]).map(
-          (day) => ({ day, startTime: "18:00", endTime: "21:00" })
+          (day) => ({ day, startTime: "18:00", endTime: "21:00", maxStudents: 1 })
         )
       );
       return;
@@ -350,6 +430,7 @@ export function MentorAvailabilityView({
           day,
           startTime: "10:00",
           endTime: "14:00",
+          maxStudents: 1,
         }))
       );
     }
@@ -358,6 +439,7 @@ export function MentorAvailabilityView({
   const handleReset = () => {
     setSlots(initialSlots || []);
     setTimezone(initialTimezone || browserTz);
+    setCapacity(initialCapacity || DEFAULT_MENTOR_CAPACITY);
     setError("");
     setSuccess("");
   };
@@ -373,17 +455,23 @@ export function MentorAvailabilityView({
       return;
     }
 
+    if (capacityIssue) {
+      setError(capacityIssue);
+      return;
+    }
+
     const cleanSlots: AvailableSlot[] = slots.map((s) => ({
       day: s.day,
       startTime: s.startTime,
       endTime: s.endTime,
+      maxStudents: s.maxStudents ?? 1,
     }));
 
     const token = localStorage.getItem("goc_token");
     if (!token) {
-      onSaved(cleanSlots, timezone);
+      onSaved(cleanSlots, timezone, capacity);
       setSuccess(
-        "Schedule saved locally (demo mode). Sign in with a registered mentor account to save to the database."
+        "Schedule & capacity saved locally (demo mode). Sign in with a registered mentor account to save to the database."
       );
       return;
     }
@@ -399,6 +487,7 @@ export function MentorAvailabilityView({
         body: JSON.stringify({
           availableSlots: cleanSlots,
           timezone,
+          mentorCapacity: capacity,
         }),
       });
 
@@ -413,26 +502,30 @@ export function MentorAvailabilityView({
           body: JSON.stringify({
             availableSlots: cleanSlots,
             timezone,
+            mentorCapacity: capacity,
           }),
         });
       }
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.message || "Failed to save availability schedule");
+        throw new Error(data.message || "Failed to save availability & capacity");
       }
 
       const savedSlots: AvailableSlot[] =
         data.availableSlots || data.user?.availableSlots || cleanSlots;
       const savedTz: string =
         data.timezone || data.user?.timezone || timezone;
+      const savedCap: MentorCapacity =
+        data.mentorCapacity || data.user?.mentorCapacity || capacity;
       setSlots(savedSlots);
       setTimezone(savedTz);
-      onSaved(savedSlots, savedTz, data.user);
-      setSuccess("Availability schedule saved successfully!");
+      setCapacity(savedCap);
+      onSaved(savedSlots, savedTz, savedCap, data.user);
+      setSuccess("Schedule & capacity limits saved successfully!");
       setTimeout(() => setSuccess(""), 4500);
     } catch (err: any) {
-      setError(err.message || "Could not save availability schedule.");
+      setError(err.message || "Could not save availability & capacity.");
     } finally {
       setSaving(false);
     }
@@ -523,6 +616,211 @@ export function MentorAvailabilityView({
               <span className="text-[12px] font-bold text-[#8b7e85]"> hrs</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Session & Student Capacity Limits Card */}
+      <div className="bg-white border border-[#f1e4e9] rounded-[22px] overflow-hidden shadow-xs">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#f1e4e9] bg-[#fff7fa]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center shrink-0">
+              <Gauge className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-[14.5px] font-black text-[#2a2026] leading-tight">
+                Session &amp; Student Capacity Limits
+              </h2>
+              <p className="text-[11.5px] font-semibold text-[#8b7e85]">
+                Control max sessions per day, per week, and max active students you guide
+              </p>
+            </div>
+          </div>
+
+          {/* Accepting Bookings Toggle */}
+          <div className="flex items-center gap-2.5 bg-white border border-[#f1e4e9] rounded-full px-3.5 py-1.5 self-start sm:self-center">
+            <span
+              className={`text-[11.5px] font-extrabold ${
+                capacity.acceptingBookings ? "text-emerald-600" : "text-rose-500"
+              }`}
+            >
+              {capacity.acceptingBookings ? "Accepting Bookings" : "Bookings Paused"}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={capacity.acceptingBookings}
+              aria-label="Toggle accepting bookings"
+              onClick={() => {
+                setError("");
+                setSuccess("");
+                setCapacity((prev) => ({
+                  ...prev,
+                  acceptingBookings: !prev.acceptingBookings,
+                }));
+              }}
+              className={`relative w-[40px] h-[22px] rounded-full transition-colors cursor-pointer shrink-0 ${
+                capacity.acceptingBookings ? "bg-emerald-500" : "bg-[#e5d6db]"
+              }`}
+            >
+              <span
+                className={`absolute top-[2px] left-[2px] w-[18px] h-[18px] rounded-full bg-white shadow-xs transition-transform ${
+                  capacity.acceptingBookings ? "translate-x-[18px]" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-6 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              {
+                key: "maxSessionsPerDay" as const,
+                title: "Max Sessions / Day",
+                subtitle: "Limit bookings on any single day",
+                unit: "/ day",
+                max: 50,
+                fallbackDefault: 3,
+                used: capacityUsage?.todaySessions ?? 0,
+                usedLabel: "Today",
+                icon: Clock,
+              },
+              {
+                key: "maxSessionsPerWeek" as const,
+                title: "Max Sessions / Week",
+                subtitle: "Limit total bookings per week",
+                unit: "/ week",
+                max: 200,
+                fallbackDefault: 10,
+                used: capacityUsage?.thisWeekSessions ?? 0,
+                usedLabel: "This week",
+                icon: CalendarDays,
+              },
+              {
+                key: "maxActiveStudents" as const,
+                title: "Max Active Students",
+                subtitle: "Max unique students you guide at once",
+                unit: "students",
+                max: 500,
+                fallbackDefault: 10,
+                used: capacityUsage?.activeStudentsCount ?? 0,
+                usedLabel: "Guiding",
+                icon: Users,
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              const val = capacity[item.key];
+              const isUnlimited = val === 0;
+              const pct =
+                !isUnlimited && val > 0 ? Math.min(100, Math.round((item.used / val) * 100)) : 0;
+
+              return (
+                <div
+                  key={item.key}
+                  className="rounded-2xl border border-[#f1e4e9] bg-[#fff7fa]/55 p-4 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] font-black text-[#2a2026]">
+                        <Icon className="w-3.5 h-3.5 text-[#f14f98]" />
+                        {item.title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCapacityField(
+                            item.key,
+                            isUnlimited ? item.fallbackDefault : 0,
+                            item.max
+                          )
+                        }
+                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                          isUnlimited
+                            ? "bg-[#f14f98] text-white border-[#f14f98]"
+                            : "bg-white text-[#8b7e85] border-[#f1e4e9] hover:border-[#f14f98]"
+                        }`}
+                      >
+                        Unlimited
+                      </button>
+                    </div>
+                    <p className="text-[11px] font-semibold text-[#8b7e85]">
+                      {item.subtitle}
+                    </p>
+                  </div>
+
+                  {/* Stepper Controls */}
+                  {isUnlimited ? (
+                    <div className="py-2 px-3 rounded-xl bg-white border border-dashed border-[#f1d4e2] text-center text-[12.5px] font-black text-[#cf3478]">
+                      Unlimited
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCapacityField(item.key, Math.max(1, val - 1), item.max)
+                        }
+                        className="w-8 h-8 rounded-xl bg-white border border-[#f1e4e9] hover:border-[#f14f98] text-[#2a2026] flex items-center justify-center cursor-pointer transition-colors"
+                        aria-label={`Decrease ${item.title}`}
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        max={item.max}
+                        value={val}
+                        onChange={(e) =>
+                          updateCapacityField(item.key, parseInt(e.target.value, 10), item.max)
+                        }
+                        aria-label={item.title}
+                        className="flex-1 min-w-0 text-center text-[14px] font-black text-[#2a2026] bg-white border border-[#f1e4e9] rounded-xl py-1.5 outline-none focus:border-[#f14f98]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateCapacityField(item.key, val + 1, item.max)}
+                        className="w-8 h-8 rounded-xl bg-white border border-[#f1e4e9] hover:border-[#f14f98] text-[#2a2026] flex items-center justify-center cursor-pointer transition-colors"
+                        aria-label={`Increase ${item.title}`}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Live Usage Indicator */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px] font-bold text-[#8b7e85]">
+                      <span>{item.usedLabel}</span>
+                      <span className="text-[#2a2026]">
+                        {isUnlimited ? `${item.used} active` : `${item.used} / ${val} ${item.unit}`}
+                      </span>
+                    </div>
+                    {!isUnlimited && (
+                      <div className="h-1.5 w-full rounded-full bg-[#f1e4e9] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            pct >= 100
+                              ? "bg-rose-500"
+                              : pct >= 75
+                                ? "bg-amber-400"
+                                : "bg-[#f14f98]"
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {capacityIssue && (
+            <div className="flex items-center gap-2 text-[12px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{capacityIssue}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -708,6 +1006,58 @@ export function MentorAvailabilityView({
                                   {formatDuration(slot.startTime, slot.endTime)}
                                 </span>
 
+                                {/* Per-slot Student Capacity Selector */}
+                                <div
+                                  className="inline-flex items-center gap-1 bg-white border border-[#f1e4e9] rounded-xl px-2 py-1"
+                                  title="Maximum number of students for this time slot"
+                                >
+                                  <Users className="w-3.5 h-3.5 text-[#f14f98] shrink-0" />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSlotMaxStudents(
+                                        index,
+                                        (slot.maxStudents ?? 1) - 1
+                                      )
+                                    }
+                                    disabled={(slot.maxStudents ?? 1) <= 1}
+                                    className="w-5 h-5 rounded-md hover:bg-pink-50 text-[#2a2026] disabled:opacity-30 flex items-center justify-center cursor-pointer"
+                                    aria-label="Decrease students for this slot"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={100}
+                                    value={slot.maxStudents ?? 1}
+                                    onChange={(e) =>
+                                      updateSlotMaxStudents(
+                                        index,
+                                        parseInt(e.target.value, 10)
+                                      )
+                                    }
+                                    aria-label={`${day} slot max students`}
+                                    className="w-9 text-center text-[12px] font-black text-[#2a2026] bg-transparent outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSlotMaxStudents(
+                                        index,
+                                        (slot.maxStudents ?? 1) + 1
+                                      )
+                                    }
+                                    className="w-5 h-5 rounded-md hover:bg-pink-50 text-[#2a2026] flex items-center justify-center cursor-pointer"
+                                    aria-label="Increase students for this slot"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                  <span className="text-[10.5px] font-bold text-[#8b7e85] pr-1 whitespace-nowrap">
+                                    {(slot.maxStudents ?? 1) === 1 ? "student" : "students"}
+                                  </span>
+                                </div>
+
                                 <button
                                   type="button"
                                   onClick={() => removeSlot(index)}
@@ -784,18 +1134,18 @@ export function MentorAvailabilityView({
           <button
             type="button"
             onClick={handleSaveSchedule}
-            disabled={saving || slotIssues.size > 0}
+            disabled={saving || slotIssues.size > 0 || Boolean(capacityIssue)}
             className="inline-flex items-center gap-2 bg-[#f14f98] hover:bg-[#cf3478] text-white text-[13px] font-extrabold px-6 py-2.5 rounded-full transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
           >
             {saving ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving Schedule...</span>
+                <span>Saving...</span>
               </>
             ) : (
               <>
                 <Check className="w-4 h-4" />
-                <span>Save Schedule</span>
+                <span>Save Schedule &amp; Capacity</span>
               </>
             )}
           </button>

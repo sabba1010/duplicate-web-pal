@@ -23,6 +23,9 @@ import { MentorHeader } from "./MentorHeader";
 import {
   MentorAvailabilityView,
   AvailableSlot,
+  MentorCapacity,
+  CapacityUsage,
+  DEFAULT_MENTOR_CAPACITY,
   formatTime12h,
 } from "./MentorAvailabilityView";
 import { MentorSessionsView } from "./MentorSessionsView";
@@ -38,6 +41,7 @@ interface MentorProfile {
   bio: string;
   availableSlots: AvailableSlot[];
   timezone: string;
+  mentorCapacity: MentorCapacity;
   status?: string;
 }
 
@@ -65,6 +69,7 @@ function getPasswordStrength(password: string): {
 export function MentorDashboard() {
   const [activeTab, setActiveTabState] = useState<MentorTabType>("Profile");
   const [pendingRequestsCount, setPendingRequestsCount] = useState<number>(0);
+  const [capacityUsage, setCapacityUsage] = useState<CapacityUsage | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("goc_mentor_tab") as MentorTabType | null;
@@ -93,6 +98,7 @@ export function MentorDashboard() {
     bio: "",
     availableSlots: [],
     timezone: "UTC",
+    mentorCapacity: DEFAULT_MENTOR_CAPACITY,
     status: "Active",
   });
   const [form, setForm] = useState({
@@ -139,6 +145,10 @@ export function MentorDashboard() {
               ? parsed.availableSlots
               : [],
             timezone: parsed.timezone || "UTC",
+            mentorCapacity: {
+              ...DEFAULT_MENTOR_CAPACITY,
+              ...(parsed.mentorCapacity || {}),
+            },
             status: parsed.status || "Active",
           };
           setSavedProfile(initial);
@@ -180,6 +190,10 @@ export function MentorDashboard() {
                 ? data.user.availableSlots
                 : [],
               timezone: data.user.timezone || "UTC",
+              mentorCapacity: {
+                ...DEFAULT_MENTOR_CAPACITY,
+                ...(data.user.mentorCapacity || {}),
+              },
               status: data.user.status || "Active",
             };
             setSavedProfile(fresh);
@@ -192,7 +206,7 @@ export function MentorDashboard() {
           }
         }
 
-        // Also fetch pending mentorship session request count for sidebar badge
+        // Also fetch pending mentorship session request count & live capacity usage
         const sessRes = await fetch(`${API_BASE}/api/mentorship/my-sessions`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -202,6 +216,9 @@ export function MentorDashboard() {
             (s: any) => s.status === "Pending"
           ).length;
           setPendingRequestsCount(pending);
+          if (sessData.capacityUsage) {
+            setCapacityUsage(sessData.capacityUsage);
+          }
         }
       } catch (err) {
         console.error("Failed to fetch mentor profile:", err);
@@ -976,18 +993,52 @@ export function MentorDashboard() {
                       className="text-[10.5px] font-bold text-[#cf3478] bg-[#fff7fa] border border-[#fde8f1] px-2.5 py-1 rounded-full"
                     >
                       {slot.day.slice(0, 3)}: {formatTime12h(slot.startTime)} –{" "}
-                      {formatTime12h(slot.endTime)}
+                      {formatTime12h(slot.endTime)} (
+                      {(slot.maxStudents ?? 1) === 1
+                        ? "1:1"
+                        : `${slot.maxStudents} seats`}
+                      )
                     </span>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="mt-auto pt-3 border-t border-[#f9f0f5] flex items-center justify-between text-[11px] font-bold text-[#8b7e85]">
-              <span>@{savedProfile.username || "mentor"}</span>
-              <span className="text-emerald-600">
-                {savedProfile.availableSlots.length > 0 ? "Available" : "Schedule not set"}
-              </span>
+            <div className="mt-auto pt-3 border-t border-[#f9f0f5] space-y-2">
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-bold text-[#8b7e85]">
+                <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                  {savedProfile.mentorCapacity.maxSessionsPerDay > 0
+                    ? `Max ${savedProfile.mentorCapacity.maxSessionsPerDay}/day`
+                    : "Unlimited/day"}
+                </span>
+                <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                  {savedProfile.mentorCapacity.maxSessionsPerWeek > 0
+                    ? `Max ${savedProfile.mentorCapacity.maxSessionsPerWeek}/week`
+                    : "Unlimited/week"}
+                </span>
+                <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                  {savedProfile.mentorCapacity.maxActiveStudents > 0
+                    ? `Max ${savedProfile.mentorCapacity.maxActiveStudents} students`
+                    : "Unlimited students"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#8b7e85]">
+                <span>@{savedProfile.username || "mentor"}</span>
+                <span
+                  className={
+                    savedProfile.mentorCapacity.acceptingBookings &&
+                    savedProfile.availableSlots.length > 0
+                      ? "text-emerald-600"
+                      : "text-rose-500"
+                  }
+                >
+                  {!savedProfile.mentorCapacity.acceptingBookings
+                    ? "Bookings Paused"
+                    : savedProfile.availableSlots.length > 0
+                      ? "Accepting Bookings"
+                      : "Schedule not set"}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -1048,13 +1099,21 @@ export function MentorDashboard() {
                       <MentorAvailabilityView
                         initialSlots={savedProfile.availableSlots}
                         initialTimezone={savedProfile.timezone}
+                        initialCapacity={savedProfile.mentorCapacity}
+                        capacityUsage={capacityUsage}
                         hasToken={hasToken}
-                        onSaved={(updatedSlots, updatedTimezone, updatedUser) => {
+                        onSaved={(
+                          updatedSlots,
+                          updatedTimezone,
+                          updatedCapacity,
+                          updatedUser
+                        ) => {
                           const nextProfile: MentorProfile = {
                             ...savedProfile,
                             ...(updatedUser || {}),
                             availableSlots: updatedSlots,
                             timezone: updatedTimezone,
+                            mentorCapacity: updatedCapacity,
                           };
                           setSavedProfile(nextProfile);
                           localStorage.setItem(
@@ -1068,7 +1127,9 @@ export function MentorDashboard() {
                     {activeTab === "Requests" && (
                       <MentorSessionsView
                         hasToken={hasToken}
+                        availableSlots={savedProfile.availableSlots}
                         onPendingCountChange={setPendingRequestsCount}
+                        onCapacityUsageChange={setCapacityUsage}
                       />
                     )}
                     {activeTab === "Preview" && renderPreviewView()}
