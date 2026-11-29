@@ -89,12 +89,12 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
     fetchMemberCount();
     fetchOpportunityCount();
     fetchSubmissionCount();
-    // fetchReportCount(); // Live Chat disabled
+    fetchReportCount();
   }, []);
 
   const tabs = [
     { id: "Overview",     label: "Overview",       icon: Shield },
-    // { id: "Live Chat",    label: "Live Chat",      icon: MessageSquare, badge: pendingReportCount !== "0" ? pendingReportCount : undefined },
+    { id: "Live Chat",    label: "Live Chat",      icon: MessageSquare, badge: pendingReportCount !== "0" ? pendingReportCount : undefined },
     { id: "Members",      label: "Members",        icon: Users,      badge: memberCount },
     { id: "Opportunities",label: "Opportunities",  icon: FileText,   badge: opportunityCount },
     { id: "Submissions",  label: "Submissions",    icon: Inbox,      badge: submissionCount },

@@ -11,13 +11,12 @@ import { AdminExtensionView } from "./views/AdminExtensionView";
 import { AdminSubmissionsView } from "./views/AdminSubmissionsView";
 import { AdminSystemSettingsView } from "./views/AdminSystemSettingsView";
 import { AdminResourcesView } from "./views/AdminResourcesView";
-// import { AdminLiveChatView } from "./views/AdminLiveChatView";
+import { AdminLiveChatView } from "./views/AdminLiveChatView";
 
 export function AdminDashboard() {
   const [activeTab, setActiveTabState] = useState<AdminTabType>(() => {
     if (typeof window !== "undefined") {
-      const saved = (localStorage.getItem("goc_admin_tab") as AdminTabType) || "Overview";
-      return saved === "Live Chat" ? "Overview" : saved;
+      return (localStorage.getItem("goc_admin_tab") as AdminTabType) || "Overview";
     }
     return "Overview";
   });
@@ -30,7 +29,7 @@ export function AdminDashboard() {
   const renderActiveTab = () => {
     switch (activeTab) {
       case "Overview":     return <AdminOverviewView />;
-      // case "Live Chat":    return <AdminLiveChatView />;
+      case "Live Chat":    return <AdminLiveChatView />;
       case "Members":      return <AdminMembersView />;
       case "Opportunities":return <AdminOpportunitiesView />;
       case "Submissions":  return <AdminSubmissionsView />;

@@ -1,8 +1,8 @@
-import { User, Lock, Eye, LogOut, GraduationCap } from "lucide-react";
+import { User, CalendarClock, Inbox, Eye, LogOut, GraduationCap } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 
-export type MentorTabType = "Profile" | "Security" | "Preview";
+export type MentorTabType = "Profile" | "Availability" | "Requests" | "Preview";
 
 interface MentorSidebarProps {
   activeTab: MentorTabType;
@@ -12,6 +12,8 @@ interface MentorSidebarProps {
     email: string;
     avatar: string;
   };
+  slotsCount?: number;
+  pendingRequestsCount?: number;
   onLogout: () => void;
 }
 
@@ -19,11 +21,24 @@ export function MentorSidebar({
   activeTab,
   setActiveTab,
   mentor,
+  slotsCount = 0,
+  pendingRequestsCount = 0,
   onLogout,
 }: MentorSidebarProps) {
-  const tabs: { id: MentorTabType; label: string; icon: typeof User }[] = [
+  const tabs: { id: MentorTabType; label: string; icon: typeof User; badge?: string }[] = [
     { id: "Profile", label: "Edit Profile", icon: User },
-    { id: "Security", label: "Password", icon: Lock },
+    {
+      id: "Availability",
+      label: "Availability",
+      icon: CalendarClock,
+      badge: slotsCount > 0 ? String(slotsCount) : undefined,
+    },
+    {
+      id: "Requests",
+      label: "Requests",
+      icon: Inbox,
+      badge: pendingRequestsCount > 0 ? String(pendingRequestsCount) : undefined,
+    },
     { id: "Preview", label: "Public Preview", icon: Eye },
   ];
 
@@ -59,18 +74,31 @@ export function MentorSidebar({
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 whileTap={{ scale: 0.97 }}
-                className={`flex items-center gap-2.5 px-3 py-2.5 text-[13px] font-semibold rounded-xl transition-all duration-200 cursor-pointer whitespace-nowrap xl:w-full ${
+                className={`flex items-center justify-between gap-2.5 px-3 py-2.5 text-[13px] font-semibold rounded-xl transition-all duration-200 cursor-pointer whitespace-nowrap xl:w-full ${
                   isActive
                     ? "bg-[#e04f96] text-white shadow-md shadow-pink-300/30"
                     : "text-gray-500 hover:bg-pink-50 hover:text-[#e04f96]"
                 }`}
               >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${
-                    isActive ? "text-white" : "text-gray-400"
-                  }`}
-                />
-                <span>{tab.label}</span>
+                <div className="flex items-center gap-2.5">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      isActive ? "text-white" : "text-gray-400"
+                    }`}
+                  />
+                  <span>{tab.label}</span>
+                </div>
+                {tab.badge && (
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                      isActive
+                        ? "bg-white/25 text-white"
+                        : "bg-pink-100 text-[#e04f96]"
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
               </motion.button>
             );
           })}

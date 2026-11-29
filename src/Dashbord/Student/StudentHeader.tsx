@@ -2,8 +2,8 @@ import { Bell, MoreVertical, Calendar, Clock, X, Check } from "lucide-react";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { API_BASE } from "../../lib/api";
-// import { getSocket } from "../../lib/socket";
-// import { toast } from "sonner";
+import { getSocket } from "../../lib/socket";
+import { toast } from "sonner";
 
 interface StudentHeaderProps {
   user: { name: string; username: string } | null;
@@ -97,8 +97,30 @@ export function StudentHeader({ user, onLogout }: StudentHeaderProps) {
     const handleUpdate = () => fetchNotifications();
     window.addEventListener("goc_user_updated", handleUpdate);
 
+    // Socket notification listener
+    const socket = getSocket();
+    const handleNewNotification = (data: any) => {
+      fetchNotifications();
+      window.dispatchEvent(new Event("goc_user_updated"));
+
+      if (data.status === "Approved" || data.status === "Accepted") {
+        toast.success(data.title, { description: data.notes });
+      } else if (data.status === "Rejected") {
+        toast.error(data.title, { description: data.notes });
+      } else {
+        toast.info(data.title, { description: data.notes });
+      }
+    };
+
+    if (socket) {
+      socket.on("notification:new", handleNewNotification);
+    }
+
     return () => {
       window.removeEventListener("goc_user_updated", handleUpdate);
+      if (socket) {
+        socket.off("notification:new", handleNewNotification);
+      }
     };
   }, []);
 

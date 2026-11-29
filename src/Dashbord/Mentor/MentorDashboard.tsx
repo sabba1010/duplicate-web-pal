@@ -7,20 +7,25 @@ import {
   EyeOff,
   Loader2,
   Lock,
-  ShieldCheck,
   Trash2,
   Upload,
   User,
   AlertCircle,
-  Link as LinkIcon,
   RotateCcw,
   Sparkles,
   FileText,
-  Mail,
+  CalendarClock,
+  Clock,
 } from "lucide-react";
 import { API_BASE } from "../../lib/api";
 import { MentorSidebar, MentorTabType } from "./MentorSidebar";
 import { MentorHeader } from "./MentorHeader";
+import {
+  MentorAvailabilityView,
+  AvailableSlot,
+  formatTime12h,
+} from "./MentorAvailabilityView";
+import { MentorSessionsView } from "./MentorSessionsView";
 
 interface MentorProfile {
   id?: string;
@@ -31,6 +36,8 @@ interface MentorProfile {
   role: string;
   avatar: string;
   bio: string;
+  availableSlots: AvailableSlot[];
+  timezone: string;
   status?: string;
 }
 
@@ -56,15 +63,20 @@ function getPasswordStrength(password: string): {
 }
 
 export function MentorDashboard() {
-  const [activeTab, setActiveTabState] = useState<MentorTabType>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("goc_mentor_tab") as MentorTabType | null;
-      if (saved === "Profile" || saved === "Security" || saved === "Preview") {
-        return saved;
-      }
+  const [activeTab, setActiveTabState] = useState<MentorTabType>("Profile");
+  const [pendingRequestsCount, setPendingRequestsCount] = useState<number>(0);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("goc_mentor_tab") as MentorTabType | null;
+    if (
+      saved === "Profile" ||
+      saved === "Availability" ||
+      saved === "Requests" ||
+      saved === "Preview"
+    ) {
+      setActiveTabState(saved);
     }
-    return "Profile";
-  });
+  }, []);
 
   const setActiveTab = (tab: MentorTabType) => {
     setActiveTabState(tab);
@@ -79,6 +91,8 @@ export function MentorDashboard() {
     role: "mentor",
     avatar: "",
     bio: "",
+    availableSlots: [],
+    timezone: "UTC",
     status: "Active",
   });
   const [form, setForm] = useState({
@@ -87,16 +101,7 @@ export function MentorDashboard() {
     avatar: "",
   });
 
-  const [loadingProfile, setLoadingProfile] = useState(true);
-  const [hasToken, setHasToken] = useState(true);
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [showUrlInput, setShowUrlInput] = useState(false);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [profileError, setProfileError] = useState("");
-  const [profileSuccess, setProfileSuccess] = useState("");
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Password state
+  // Password state (integrated inside Edit Profile)
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
     newPassword: "",
@@ -105,9 +110,15 @@ export function MentorDashboard() {
   const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
-  const [savingPassword, setSavingPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState("");
-  const [passwordSuccess, setPasswordSuccess] = useState("");
+
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [hasToken, setHasToken] = useState(true);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const loadMentorProfile = async () => {
@@ -124,6 +135,10 @@ export function MentorDashboard() {
             role: parsed.role || "mentor",
             avatar: parsed.avatar || "",
             bio: parsed.bio || "",
+            availableSlots: Array.isArray(parsed.availableSlots)
+              ? parsed.availableSlots
+              : [],
+            timezone: parsed.timezone || "UTC",
             status: parsed.status || "Active",
           };
           setSavedProfile(initial);
@@ -161,6 +176,10 @@ export function MentorDashboard() {
               role: data.user.role || "mentor",
               avatar: data.user.avatar || "",
               bio: data.user.bio || "",
+              availableSlots: Array.isArray(data.user.availableSlots)
+                ? data.user.availableSlots
+                : [],
+              timezone: data.user.timezone || "UTC",
               status: data.user.status || "Active",
             };
             setSavedProfile(fresh);
@@ -172,6 +191,18 @@ export function MentorDashboard() {
             localStorage.setItem("goc_user", JSON.stringify(data.user));
           }
         }
+
+        // Also fetch pending mentorship session request count for sidebar badge
+        const sessRes = await fetch(`${API_BASE}/api/mentorship/my-sessions`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (sessRes.ok) {
+          const sessData = await sessRes.json();
+          const pending = (sessData.sessions || []).filter(
+            (s: any) => s.status === "Pending"
+          ).length;
+          setPendingRequestsCount(pending);
+        }
       } catch (err) {
         console.error("Failed to fetch mentor profile:", err);
       } finally {
@@ -182,10 +213,17 @@ export function MentorDashboard() {
     loadMentorProfile();
   }, []);
 
-  const hasUnsavedChanges =
+  const hasProfileChanges =
     form.name !== savedProfile.name ||
     form.bio !== savedProfile.bio ||
     form.avatar !== savedProfile.avatar;
+
+  const hasPasswordInput =
+    passwordForm.currentPassword.length > 0 ||
+    passwordForm.newPassword.length > 0 ||
+    passwordForm.confirmPassword.length > 0;
+
+  const hasUnsavedChanges = hasProfileChanges || hasPasswordInput;
 
   const handleLogout = () => {
     localStorage.removeItem("goc_user");
@@ -194,21 +232,17 @@ export function MentorDashboard() {
     window.location.href = "/login";
   };
 
-  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    setProfileError("");
-    setProfileSuccess("");
+  const processImageFile = async (file: File) => {
+    setError("");
+    setSuccess("");
 
     if (!file.type.startsWith("image/")) {
-      setProfileError("Please choose a valid image file (JPG, PNG, WEBP, or GIF).");
+      setError("Please choose a valid image file (JPG, PNG, WEBP, or GIF).");
       return;
     }
 
     if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
-      setProfileError(`Image size must be under ${MAX_IMAGE_SIZE_MB}MB.`);
+      setError(`Image size must be under ${MAX_IMAGE_SIZE_MB}MB.`);
       return;
     }
 
@@ -216,7 +250,6 @@ export function MentorDashboard() {
     try {
       const token = localStorage.getItem("goc_token");
       if (!token) {
-        // Demo mode fallback: read locally as Data URL
         const reader = new FileReader();
         reader.onload = () => {
           if (typeof reader.result === "string") {
@@ -225,7 +258,7 @@ export function MentorDashboard() {
           setUploadingImage(false);
         };
         reader.onerror = () => {
-          setProfileError("Could not read image file.");
+          setError("Could not read image file.");
           setUploadingImage(false);
         };
         reader.readAsDataURL(file);
@@ -254,33 +287,75 @@ export function MentorDashboard() {
 
       setForm((prev) => ({ ...prev, avatar: finalUrl }));
     } catch (err: any) {
-      setProfileError(err.message || "Failed to upload image.");
+      setError(err.message || "Failed to upload image.");
     } finally {
       setUploadingImage(false);
     }
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await processImageFile(file);
+  };
+
+  const handleImageDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    setProfileError("");
-    setProfileSuccess("");
+    setIsDraggingImage(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await processImageFile(file);
+    }
+  };
+
+  const handleSaveAll = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSuccess("");
 
     const trimmedName = form.name.trim();
     const trimmedBio = form.bio.trim();
 
     if (!trimmedName) {
-      setProfileError("Name is required.");
+      setError("Name is required.");
       return;
     }
 
     if (trimmedBio.length > MAX_BIO_LENGTH) {
-      setProfileError(`Description must be ${MAX_BIO_LENGTH} characters or less.`);
+      setError(`Description must be ${MAX_BIO_LENGTH} characters or less.`);
       return;
+    }
+
+    // Validate password section only if user started filling it
+    if (hasPasswordInput) {
+      const { currentPassword, newPassword, confirmPassword } = passwordForm;
+      if (!currentPassword || !newPassword || !confirmPassword) {
+        setError("To change your password, please fill in Current, New, and Confirm Password.");
+        return;
+      }
+      if (newPassword.length < 6) {
+        setError("New password must be at least 6 characters long.");
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setError("New password and confirm password do not match.");
+        return;
+      }
+      if (currentPassword === newPassword) {
+        setError("New password must be different from your current password.");
+        return;
+      }
     }
 
     const token = localStorage.getItem("goc_token");
     if (!token) {
-      // Demo mode local save
+      if (hasPasswordInput) {
+        setError(
+          "You are using demo quick-login. Please sign in with your registered mentor email & password to change your password."
+        );
+        return;
+      }
       const updatedDemo: MentorProfile = {
         ...savedProfile,
         name: trimmedName,
@@ -291,134 +366,110 @@ export function MentorDashboard() {
       setForm({ name: trimmedName, bio: trimmedBio, avatar: form.avatar });
       localStorage.setItem("goc_user", JSON.stringify(updatedDemo));
       window.dispatchEvent(new Event("goc_user_updated"));
-      setProfileSuccess(
+      setSuccess(
         "Updated locally (demo mode). Log in with a registered mentor account to save to the database."
       );
       return;
     }
 
-    setSavingProfile(true);
+    setSaving(true);
     try {
-      const res = await fetch(`${API_BASE}/api/users/me`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: trimmedName,
-          bio: trimmedBio,
-          avatar: form.avatar,
-        }),
-      });
+      let passwordUpdated = false;
+      let profileUpdated = false;
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "Failed to update profile");
+      // 1. Update password first if requested
+      if (hasPasswordInput) {
+        const pwRes = await fetch(`${API_BASE}/api/users/me/password`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            currentPassword: passwordForm.currentPassword,
+            newPassword: passwordForm.newPassword,
+          }),
+        });
+        const pwData = await pwRes.json();
+        if (!pwRes.ok) {
+          throw new Error(pwData.message || "Failed to update password");
+        }
+        passwordUpdated = true;
+        setPasswordForm({
+          currentPassword: "",
+          newPassword: "",
+          confirmPassword: "",
+        });
       }
 
-      const updated: MentorProfile = {
-        ...savedProfile,
-        ...(data.user || {}),
-        name: data.user?.name ?? trimmedName,
-        bio: data.user?.bio ?? trimmedBio,
-        avatar: data.user?.avatar ?? form.avatar,
-      };
+      // 2. Update profile fields if changed (or if only Save was clicked)
+      if (hasProfileChanges || !hasPasswordInput) {
+        const res = await fetch(`${API_BASE}/api/users/me`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: trimmedName,
+            bio: trimmedBio,
+            avatar: form.avatar,
+          }),
+        });
 
-      setSavedProfile(updated);
-      setForm({
-        name: updated.name,
-        bio: updated.bio,
-        avatar: updated.avatar,
-      });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.message || "Failed to update profile");
+        }
 
-      localStorage.setItem("goc_user", JSON.stringify(data.user || updated));
-      window.dispatchEvent(new Event("goc_user_updated"));
-      setProfileSuccess("Profile updated successfully!");
-      setTimeout(() => setProfileSuccess(""), 4000);
+        const updated: MentorProfile = {
+          ...savedProfile,
+          ...(data.user || {}),
+          name: data.user?.name ?? trimmedName,
+          bio: data.user?.bio ?? trimmedBio,
+          avatar: data.user?.avatar ?? form.avatar,
+        };
+
+        setSavedProfile(updated);
+        setForm({
+          name: updated.name,
+          bio: updated.bio,
+          avatar: updated.avatar,
+        });
+
+        localStorage.setItem("goc_user", JSON.stringify(data.user || updated));
+        window.dispatchEvent(new Event("goc_user_updated"));
+        profileUpdated = true;
+      }
+
+      if (profileUpdated && passwordUpdated) {
+        setSuccess("Profile and password updated successfully!");
+      } else if (passwordUpdated) {
+        setSuccess("Password updated successfully!");
+      } else {
+        setSuccess("Profile updated successfully!");
+      }
+      setTimeout(() => setSuccess(""), 4500);
     } catch (err: any) {
-      setProfileError(err.message || "Could not save profile changes.");
+      setError(err.message || "Could not save changes.");
     } finally {
-      setSavingProfile(false);
+      setSaving(false);
     }
   };
 
-  const handleResetProfile = () => {
+  const handleResetAll = () => {
     setForm({
       name: savedProfile.name,
       bio: savedProfile.bio,
       avatar: savedProfile.avatar,
     });
-    setProfileError("");
-    setProfileSuccess("");
-  };
-
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordError("");
-    setPasswordSuccess("");
-
-    const { currentPassword, newPassword, confirmPassword } = passwordForm;
-
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      setPasswordError("Please fill in all password fields.");
-      return;
-    }
-
-    if (newPassword.length < 6) {
-      setPasswordError("New password must be at least 6 characters long.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError("New password and confirm password do not match.");
-      return;
-    }
-
-    if (currentPassword === newPassword) {
-      setPasswordError("New password must be different from your current password.");
-      return;
-    }
-
-    const token = localStorage.getItem("goc_token");
-    if (!token) {
-      setPasswordError(
-        "You are using demo quick-login. Please sign in with your registered mentor email & password to change your password."
-      );
-      return;
-    }
-
-    setSavingPassword(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/users/me/password`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          currentPassword,
-          newPassword,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "Failed to update password");
-      }
-
-      setPasswordForm({
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-      setPasswordSuccess("Password updated successfully!");
-      setTimeout(() => setPasswordSuccess(""), 4500);
-    } catch (err: any) {
-      setPasswordError(err.message || "Could not update password.");
-    } finally {
-      setSavingPassword(false);
-    }
+    setPasswordForm({
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
+    });
+    setError("");
+    setSuccess("");
   };
 
   const strength = getPasswordStrength(passwordForm.newPassword);
@@ -426,187 +477,9 @@ export function MentorDashboard() {
     passwordForm.confirmPassword.length > 0 &&
     passwordForm.newPassword === passwordForm.confirmPassword;
 
-  // Shared Password Card UI (used in both Profile overview and Security tab)
-  const renderPasswordCard = (fullWidth = false) => (
-    <div
-      className={`bg-white border border-[#f1e4e9] rounded-[22px] overflow-hidden shadow-xs ${
-        fullWidth ? "max-w-[640px]" : ""
-      }`}
-    >
-      <div className="px-6 py-4 border-b border-[#f1e4e9] bg-[#fff7fa]/60 flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center shrink-0">
-          <Lock className="w-4 h-4" />
-        </div>
-        <div>
-          <h3 className="text-[14.5px] font-black text-[#2a2026] leading-tight">
-            Change Password
-          </h3>
-          <p className="text-[11.5px] font-semibold text-[#8b7e85]">
-            Update your login password to keep your account secure
-          </p>
-        </div>
-      </div>
-
-      <form onSubmit={handleChangePassword} className="p-6 space-y-4">
-        {passwordError && (
-          <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-[12px] font-bold">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{passwordError}</span>
-          </div>
-        )}
-
-        {passwordSuccess && (
-          <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-bold">
-            <Check className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{passwordSuccess}</span>
-          </div>
-        )}
-
-        {/* Current Password */}
-        <div>
-          <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
-            Current Password
-          </label>
-          <div className="relative">
-            <input
-              type={showCurrentPw ? "text" : "password"}
-              value={passwordForm.currentPassword}
-              onChange={(e) => {
-                setPasswordForm((prev) => ({
-                  ...prev,
-                  currentPassword: e.target.value,
-                }));
-                setPasswordError("");
-              }}
-              placeholder="Enter current password"
-              autoComplete="current-password"
-              className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] pl-3.5 pr-10 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowCurrentPw((v) => !v)}
-              className="absolute inset-y-0 right-0 px-3 text-[#8b7e85] hover:text-[#f14f98] transition-colors cursor-pointer"
-              aria-label={showCurrentPw ? "Hide current password" : "Show current password"}
-            >
-              {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* New Password */}
-        <div>
-          <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
-            New Password
-          </label>
-          <div className="relative">
-            <input
-              type={showNewPw ? "text" : "password"}
-              value={passwordForm.newPassword}
-              onChange={(e) => {
-                setPasswordForm((prev) => ({
-                  ...prev,
-                  newPassword: e.target.value,
-                }));
-                setPasswordError("");
-              }}
-              placeholder="Minimum 6 characters"
-              autoComplete="new-password"
-              className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] pl-3.5 pr-10 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowNewPw((v) => !v)}
-              className="absolute inset-y-0 right-0 px-3 text-[#8b7e85] hover:text-[#f14f98] transition-colors cursor-pointer"
-              aria-label={showNewPw ? "Hide new password" : "Show new password"}
-            >
-              {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {passwordForm.newPassword && (
-            <div className="mt-2 space-y-1">
-              <div className="grid grid-cols-4 gap-1.5">
-                {[1, 2, 3, 4].map((step) => (
-                  <div
-                    key={step}
-                    className={`h-1.5 rounded-full transition-colors ${
-                      strength.score >= step ? strength.color : "bg-[#f1e4e9]"
-                    }`}
-                  />
-                ))}
-              </div>
-              <div className="text-[11px] font-bold text-[#8b7e85]">
-                Strength:{" "}
-                <span className="text-[#2a2026]">{strength.label}</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Confirm New Password */}
-        <div>
-          <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
-            Confirm New Password
-          </label>
-          <div className="relative">
-            <input
-              type={showConfirmPw ? "text" : "password"}
-              value={passwordForm.confirmPassword}
-              onChange={(e) => {
-                setPasswordForm((prev) => ({
-                  ...prev,
-                  confirmPassword: e.target.value,
-                }));
-                setPasswordError("");
-              }}
-              placeholder="Re-enter new password"
-              autoComplete="new-password"
-              className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] pl-3.5 pr-10 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPw((v) => !v)}
-              className="absolute inset-y-0 right-0 px-3 text-[#8b7e85] hover:text-[#f14f98] transition-colors cursor-pointer"
-              aria-label={showConfirmPw ? "Hide confirm password" : "Show confirm password"}
-            >
-              {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-          {passwordForm.confirmPassword && (
-            <p
-              className={`mt-1 text-[11px] font-bold ${
-                passwordsMatch ? "text-emerald-600" : "text-rose-500"
-              }`}
-            >
-              {passwordsMatch ? "Passwords match" : "Passwords do not match"}
-            </p>
-          )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={savingPassword}
-          className="w-full mt-2 bg-[#2a2026] hover:bg-[#1a1317] text-white text-[13px] font-extrabold py-2.5 px-5 rounded-full transition-colors shadow-xs disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-        >
-          {savingPassword ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Updating Password...</span>
-            </>
-          ) : (
-            <>
-              <ShieldCheck className="w-4 h-4" />
-              <span>Update Password</span>
-            </>
-          )}
-        </button>
-      </form>
-    </div>
-  );
-
-  // Profile Edit View (Image + Name + Description + Password side-by-side)
+  // Unified Edit Profile View (Image + Name + Description + Password inside one card)
   const renderProfileView = () => (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-6 pb-8 max-w-[820px]">
       {!hasToken && (
         <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-bold">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
@@ -654,293 +527,370 @@ export function MentorDashboard() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("Preview")}
-          className="px-4 py-2 rounded-full border border-[#f1e4e9] bg-white hover:border-[#f14f98] text-[#cf3478] text-[12px] font-extrabold transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Public Preview</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab("Availability")}
+            className="px-4 py-2 rounded-full bg-[#f14f98] hover:bg-[#cf3478] text-white text-[12px] font-extrabold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <CalendarClock className="w-3.5 h-3.5" />
+            <span>
+              Availability
+              {savedProfile.availableSlots.length > 0
+                ? ` (${savedProfile.availableSlots.length})`
+                : ""}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("Preview")}
+            className="px-4 py-2 rounded-full border border-[#f1e4e9] bg-white hover:border-[#f14f98] text-[#cf3478] text-[12px] font-extrabold transition-colors flex items-center gap-1.5 cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Public Preview</span>
+          </button>
+        </div>
       </div>
 
-      {/* Main Grid: Edit Profile + Change Password */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Edit Profile (Image, Name, Description) */}
-        <div className="lg:col-span-7 bg-white border border-[#f1e4e9] rounded-[22px] overflow-hidden shadow-xs">
-          <div className="px-6 py-4 border-b border-[#f1e4e9] bg-[#fff7fa]/60 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center shrink-0">
-                <User className="w-4 h-4" />
+      {/* Unified Edit Profile Card (Image, Name, Description & Password) */}
+      <div className="bg-white border border-[#f1e4e9] rounded-[22px] overflow-hidden shadow-xs">
+        <div className="px-6 py-4 border-b border-[#f1e4e9] bg-[#fff7fa]/60 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center shrink-0">
+            <User className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-[15px] font-black text-[#2a2026] leading-tight">
+              Edit Profile
+            </h3>
+            <p className="text-[11.5px] font-semibold text-[#8b7e85]">
+              Update your image, name, description, and password
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveAll} className="p-6 space-y-6">
+          {error && (
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-[12px] font-bold">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {success && (
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-bold">
+              <Check className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{success}</span>
+            </div>
+          )}
+
+          {/* Profile Image Upload (Direct Upload + Drag & Drop) */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingImage(true);
+            }}
+            onDragLeave={() => setIsDraggingImage(false)}
+            onDrop={handleImageDrop}
+            className={`p-4 rounded-[18px] border-2 border-dashed transition-colors space-y-3 ${isDraggingImage
+              ? "bg-[#fde8f1]/70 border-[#f14f98]"
+              : "bg-[#fff7fa]/70 border-[#f1d4e2]"
+              }`}
+          >
+            <label className="block text-[12px] font-extrabold text-[#2a2026]">
+              Profile Image
+            </label>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div
+                onClick={() => !uploadingImage && fileInputRef.current?.click()}
+                className="relative w-[88px] h-[88px] shrink-0 cursor-pointer group"
+                title="Click to upload profile photo"
+              >
+                {form.avatar ? (
+                  <img
+                    src={form.avatar}
+                    alt={form.name || "Mentor"}
+                    className="w-[88px] h-[88px] rounded-full object-cover border-2 border-[#f14f98]/40 bg-white group-hover:brightness-95 transition-all"
+                  />
+                ) : (
+                  <div className="w-[88px] h-[88px] rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center text-2xl font-black border-2 border-dashed border-[#f14f98]/40 uppercase group-hover:bg-[#fbd7e7] transition-colors">
+                    {(form.name || "M")[0]}
+                  </div>
+                )}
+
+                {uploadingImage && (
+                  <div className="absolute inset-0 rounded-full bg-black/45 flex items-center justify-center">
+                    <Loader2 className="w-6 h-6 text-white animate-spin" />
+                  </div>
+                )}
+
+                <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#f14f98] group-hover:bg-[#cf3478] text-white flex items-center justify-center shadow-md border-2 border-white transition-colors">
+                  <Camera className="w-4 h-4" />
+                </span>
               </div>
-              <div>
-                <h3 className="text-[14.5px] font-black text-[#2a2026] leading-tight">
-                  Profile Information
-                </h3>
-                <p className="text-[11.5px] font-semibold text-[#8b7e85]">
-                  Edit your profile photo, display name, and description
+
+              <div className="flex-1 space-y-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageFileChange}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadingImage}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f14f98] hover:bg-[#cf3478] text-white text-[12px] font-extrabold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {uploadingImage
+                        ? "Uploading..."
+                        : form.avatar
+                          ? "Change Photo"
+                          : "Upload Photo"}
+                    </span>
+                  </button>
+
+                  {form.avatar && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, avatar: "" }));
+                        setSuccess("");
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-rose-500 hover:bg-rose-50 text-[12px] font-bold transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] font-semibold text-[#8b7e85]">
+                  Click to choose or drag &amp; drop a photo from your device (JPG, PNG, WEBP, GIF — max {MAX_IMAGE_SIZE_MB}MB).
                 </p>
               </div>
             </div>
           </div>
 
-          <form onSubmit={handleSaveProfile} className="p-6 space-y-5">
-            {profileError && (
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-[12px] font-bold">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{profileError}</span>
-              </div>
-            )}
+          {/* Name */}
+          <div>
+            <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+              Full Name
+            </label>
+            <input
+              type="text"
+              required
+              value={form.name}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, name: e.target.value }));
+                setError("");
+              }}
+              placeholder="e.g. Dr. Sarah Jenkins"
+              className="w-full text-[13.5px] font-bold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+            />
+          </div>
 
-            {profileSuccess && (
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-bold">
-                <Check className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{profileSuccess}</span>
-              </div>
-            )}
-
-            {/* Profile Image Upload */}
-            <div className="p-4 rounded-[18px] bg-[#fff7fa]/70 border border-[#f1e4e9] space-y-3">
-              <label className="block text-[12px] font-extrabold text-[#2a2026]">
-                Profile Image
+          {/* Description / Bio */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[12px] font-extrabold text-[#2a2026] flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-[#f14f98]" />
+                <span>Description</span>
               </label>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                <div className="relative w-[84px] h-[84px] shrink-0">
-                  {form.avatar ? (
-                    <img
-                      src={form.avatar}
-                      alt={form.name || "Mentor"}
-                      className="w-[84px] h-[84px] rounded-full object-cover border-2 border-[#f14f98]/40 bg-white"
-                    />
-                  ) : (
-                    <div className="w-[84px] h-[84px] rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center text-2xl font-black border-2 border-dashed border-[#f14f98]/40 uppercase">
-                      {(form.name || "M")[0]}
-                    </div>
-                  )}
+              <span
+                className={`text-[11px] font-bold ${form.bio.length > MAX_BIO_LENGTH
+                  ? "text-rose-500"
+                  : "text-[#8b7e85]"
+                  }`}
+              >
+                {form.bio.length} / {MAX_BIO_LENGTH}
+              </span>
+            </div>
+            <textarea
+              rows={4}
+              maxLength={MAX_BIO_LENGTH}
+              value={form.bio}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, bio: e.target.value }));
+                setError("");
+              }}
+              placeholder="Write a short description about yourself, your field, achievements, and how you help students..."
+              className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[14px] px-4 py-3 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all resize-y placeholder:text-[#b4a6ae] leading-relaxed"
+            />
+          </div>
 
-                  {uploadingImage && (
-                    <div className="absolute inset-0 rounded-full bg-black/45 flex items-center justify-center">
-                      <Loader2 className="w-6 h-6 text-white animate-spin" />
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadingImage}
-                    className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#f14f98] hover:bg-[#cf3478] text-white flex items-center justify-center shadow-md border-2 border-white transition-colors cursor-pointer disabled:opacity-50"
-                    title="Upload new image"
-                  >
-                    <Camera className="w-4 h-4" />
-                  </button>
+          {/* Change Password Section (inside Edit Profile) */}
+          <div className="pt-5 border-t border-[#f1e4e9] space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center shrink-0">
+                  <Lock className="w-3.5 h-3.5" />
                 </div>
-
-                <div className="flex-1 space-y-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageFileChange}
-                    className="hidden"
-                  />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploadingImage}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f14f98] hover:bg-[#cf3478] text-white text-[12px] font-extrabold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{uploadingImage ? "Uploading..." : "Upload Image"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowUrlInput((v) => !v)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#f1e4e9] hover:border-[#f14f98] text-[#2a2026] text-[12px] font-bold transition-colors cursor-pointer"
-                    >
-                      <LinkIcon className="w-3.5 h-3.5 text-[#f14f98]" />
-                      <span>Image URL</span>
-                    </button>
-
-                    {form.avatar && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setForm((prev) => ({ ...prev, avatar: "" }));
-                          setProfileSuccess("");
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-rose-500 hover:bg-rose-50 text-[12px] font-bold transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove</span>
-                      </button>
-                    )}
-                  </div>
+                <div>
+                  <h4 className="text-[13.5px] font-black text-[#2a2026] leading-tight">
+                    Change Password
+                  </h4>
                   <p className="text-[11px] font-semibold text-[#8b7e85]">
-                    JPG, PNG, WEBP, or GIF. Max size {MAX_IMAGE_SIZE_MB}MB.
+                    Leave blank if you don&apos;t want to change your password
                   </p>
                 </div>
               </div>
-
-              {showUrlInput && (
-                <div className="pt-2">
-                  <input
-                    type="url"
-                    value={form.avatar.startsWith("data:") ? "" : form.avatar}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, avatar: e.target.value }))
-                    }
-                    placeholder="https://example.com/your-photo.jpg"
-                    className="w-full text-[12.5px] font-semibold text-[#2a2026] bg-white border border-[#f1e4e9] rounded-[12px] px-3.5 py-2 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
-                  />
-                </div>
-              )}
             </div>
 
-            {/* Name */}
-            <div>
-              <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
-                Full Name
-              </label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => {
-                  setForm((prev) => ({ ...prev, name: e.target.value }));
-                  setProfileError("");
-                }}
-                placeholder="e.g. Dr. Sarah Jenkins"
-                className="w-full text-[13.5px] font-bold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
-              />
-            </div>
-
-            {/* Description / Bio */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-[12px] font-extrabold text-[#2a2026] flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-[#f14f98]" />
-                  <span>Description</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Current Password */}
+              <div>
+                <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+                  Current Password
                 </label>
-                <span
-                  className={`text-[11px] font-bold ${
-                    form.bio.length > MAX_BIO_LENGTH
-                      ? "text-rose-500"
-                      : "text-[#8b7e85]"
-                  }`}
-                >
-                  {form.bio.length} / {MAX_BIO_LENGTH}
-                </span>
+                <div className="relative">
+                  <input
+                    type={showCurrentPw ? "text" : "password"}
+                    value={passwordForm.currentPassword}
+                    onChange={(e) => {
+                      setPasswordForm((prev) => ({
+                        ...prev,
+                        currentPassword: e.target.value,
+                      }));
+                      setError("");
+                    }}
+                    placeholder="Current password"
+                    autoComplete="current-password"
+                    className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] pl-3.5 pr-9 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPw((v) => !v)}
+                    className="absolute inset-y-0 right-0 px-2.5 text-[#8b7e85] hover:text-[#f14f98] transition-colors cursor-pointer"
+                    aria-label={showCurrentPw ? "Hide current password" : "Show current password"}
+                  >
+                    {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
-              <textarea
-                rows={5}
-                maxLength={MAX_BIO_LENGTH}
-                value={form.bio}
-                onChange={(e) => {
-                  setForm((prev) => ({ ...prev, bio: e.target.value }));
-                  setProfileError("");
-                }}
-                placeholder="Write a short description about yourself, your field, achievements, and how you help students..."
-                className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[14px] px-4 py-3 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all resize-y placeholder:text-[#b4a6ae] leading-relaxed"
-              />
-            </div>
 
-            {/* Actions */}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#f9f0f5]">
-              {hasUnsavedChanges && (
-                <button
-                  type="button"
-                  onClick={handleResetProfile}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#f1e4e9] text-[#8b7e85] hover:text-[#2a2026] hover:bg-gray-50 text-[12.5px] font-bold transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset</span>
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={savingProfile || uploadingImage}
-                className="inline-flex items-center gap-2 bg-[#f14f98] hover:bg-[#cf3478] text-white text-[13px] font-extrabold px-6 py-2.5 rounded-full transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
-              >
-                {savingProfile ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>Save Changes</span>
-                  </>
+              {/* New Password */}
+              <div>
+                <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+                  New Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPw ? "text" : "password"}
+                    value={passwordForm.newPassword}
+                    onChange={(e) => {
+                      setPasswordForm((prev) => ({
+                        ...prev,
+                        newPassword: e.target.value,
+                      }));
+                      setError("");
+                    }}
+                    placeholder="Min 6 characters"
+                    autoComplete="new-password"
+                    className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] pl-3.5 pr-9 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw((v) => !v)}
+                    className="absolute inset-y-0 right-0 px-2.5 text-[#8b7e85] hover:text-[#f14f98] transition-colors cursor-pointer"
+                    aria-label={showNewPw ? "Hide new password" : "Show new password"}
+                  >
+                    {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                {passwordForm.newPassword && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="grid grid-cols-4 gap-1">
+                      {[1, 2, 3, 4].map((step) => (
+                        <div
+                          key={step}
+                          className={`h-1 rounded-full transition-colors ${strength.score >= step ? strength.color : "bg-[#f1e4e9]"
+                            }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="text-[10.5px] font-bold text-[#8b7e85]">
+                      Strength: <span className="text-[#2a2026]">{strength.label}</span>
+                    </div>
+                  </div>
                 )}
+              </div>
+
+              {/* Confirm New Password */}
+              <div>
+                <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPw ? "text" : "password"}
+                    value={passwordForm.confirmPassword}
+                    onChange={(e) => {
+                      setPasswordForm((prev) => ({
+                        ...prev,
+                        confirmPassword: e.target.value,
+                      }));
+                      setError("");
+                    }}
+                    placeholder="Re-enter password"
+                    autoComplete="new-password"
+                    className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] pl-3.5 pr-9 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPw((v) => !v)}
+                    className="absolute inset-y-0 right-0 px-2.5 text-[#8b7e85] hover:text-[#f14f98] transition-colors cursor-pointer"
+                    aria-label={showConfirmPw ? "Hide confirm password" : "Show confirm password"}
+                  >
+                    {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {passwordForm.confirmPassword && (
+                  <p
+                    className={`mt-1 text-[10.5px] font-bold ${passwordsMatch ? "text-emerald-600" : "text-rose-500"
+                      }`}
+                  >
+                    {passwordsMatch ? "Passwords match" : "Passwords do not match"}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#f9f0f5]">
+            {hasUnsavedChanges && (
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#f1e4e9] text-[#8b7e85] hover:text-[#2a2026] hover:bg-gray-50 text-[12.5px] font-bold transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset</span>
               </button>
-            </div>
-          </form>
-        </div>
-
-        {/* Right: Password Card */}
-        <div className="lg:col-span-5">{renderPasswordCard(false)}</div>
-      </div>
-    </div>
-  );
-
-  // Security Focused View
-  const renderSecurityView = () => (
-    <div className="space-y-6 pb-8">
-      <div className="border-b border-[#f1e4e9] pb-4">
-        <h1 className="text-[22px] font-black text-[#2a2026] tracking-tight">
-          Password &amp; Security
-        </h1>
-        <p className="text-[12.5px] text-[#8b7e85] font-semibold mt-0.5">
-          Manage your mentor account credentials and security settings.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7">{renderPasswordCard(true)}</div>
-
-        <div className="lg:col-span-5 bg-white border border-[#f1e4e9] rounded-[22px] p-6 space-y-4 shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#fde8f1] text-[#f14f98] flex items-center justify-center">
-              <Mail className="w-4 h-4" />
-            </div>
-            <h3 className="text-[14.5px] font-black text-[#2a2026]">
-              Account Details
-            </h3>
+            )}
+            <button
+              type="submit"
+              disabled={saving || uploadingImage}
+              className="inline-flex items-center gap-2 bg-[#f14f98] hover:bg-[#cf3478] text-white text-[13px] font-extrabold px-6 py-2.5 rounded-full transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>Save Changes</span>
+                </>
+              )}
+            </button>
           </div>
-
-          <div className="divide-y divide-[#f9f0f5] text-[12.5px]">
-            <div className="py-2.5 flex items-center justify-between gap-3">
-              <span className="font-bold text-[#8b7e85]">Email</span>
-              <span className="font-extrabold text-[#2a2026] truncate">
-                {savedProfile.email || "—"}
-              </span>
-            </div>
-            <div className="py-2.5 flex items-center justify-between gap-3">
-              <span className="font-bold text-[#8b7e85]">Username</span>
-              <span className="font-extrabold text-[#2a2026]">
-                {savedProfile.username ? `@${savedProfile.username}` : "—"}
-              </span>
-            </div>
-            <div className="py-2.5 flex items-center justify-between gap-3">
-              <span className="font-bold text-[#8b7e85]">Role</span>
-              <span className="text-[10.5px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#fde8f1] text-[#cf3478]">
-                Mentor
-              </span>
-            </div>
-            <div className="py-2.5 flex items-center justify-between gap-3">
-              <span className="font-bold text-[#8b7e85]">Account Status</span>
-              <span className="font-extrabold text-emerald-600">
-                {savedProfile.status || "Active"}
-              </span>
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-[#fff7fa] border border-[#fde8f1] text-[11.5px] font-semibold text-[#8b7e85] leading-relaxed">
-            <strong className="text-[#2a2026]">Password Tip:</strong> Use at least 8–10 characters mixing uppercase, lowercase, numbers, and symbols for a strong password.
-          </div>
-        </div>
+        </form>
       </div>
     </div>
   );
@@ -992,14 +942,52 @@ export function MentorDashboard() {
               </div>
             </div>
 
-            <p className="text-[13px] font-semibold text-[#6b5e65] leading-relaxed mb-5 whitespace-pre-line">
+            <p className="text-[13px] font-semibold text-[#6b5e65] leading-relaxed mb-4 whitespace-pre-line">
               {form.bio ||
                 "No description added yet. Go to Edit Profile to introduce yourself to students."}
             </p>
 
+            {/* Available Time Slots Preview */}
+            <div className="mb-4 pt-3 border-t border-[#f9f0f5] space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-extrabold text-[#2a2026]">
+                <span className="flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#f14f98]" />
+                  Available Time Slots
+                </span>
+                {savedProfile.timezone && (
+                  <span className="text-[10px] font-bold text-[#8b7e85]">
+                    {savedProfile.timezone}
+                  </span>
+                )}
+              </div>
+              {savedProfile.availableSlots.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("Availability")}
+                  className="text-[11px] font-bold text-[#f14f98] hover:underline cursor-pointer"
+                >
+                  + Set your weekly availability schedule
+                </button>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {savedProfile.availableSlots.map((slot, idx) => (
+                    <span
+                      key={idx}
+                      className="text-[10.5px] font-bold text-[#cf3478] bg-[#fff7fa] border border-[#fde8f1] px-2.5 py-1 rounded-full"
+                    >
+                      {slot.day.slice(0, 3)}: {formatTime12h(slot.startTime)} –{" "}
+                      {formatTime12h(slot.endTime)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="mt-auto pt-3 border-t border-[#f9f0f5] flex items-center justify-between text-[11px] font-bold text-[#8b7e85]">
               <span>@{savedProfile.username || "mentor"}</span>
-              <span className="text-emerald-600">Available</span>
+              <span className="text-emerald-600">
+                {savedProfile.availableSlots.length > 0 ? "Available" : "Schedule not set"}
+              </span>
             </div>
           </div>
         </div>
@@ -1021,6 +1009,8 @@ export function MentorDashboard() {
                 email: savedProfile.email,
                 avatar: form.avatar || savedProfile.avatar,
               }}
+              slotsCount={savedProfile.availableSlots.length}
+              pendingRequestsCount={pendingRequestsCount}
               onLogout={handleLogout}
             />
           </div>
@@ -1054,7 +1044,33 @@ export function MentorDashboard() {
                     transition={{ duration: 0.2, ease: "easeInOut" }}
                   >
                     {activeTab === "Profile" && renderProfileView()}
-                    {activeTab === "Security" && renderSecurityView()}
+                    {activeTab === "Availability" && (
+                      <MentorAvailabilityView
+                        initialSlots={savedProfile.availableSlots}
+                        initialTimezone={savedProfile.timezone}
+                        hasToken={hasToken}
+                        onSaved={(updatedSlots, updatedTimezone, updatedUser) => {
+                          const nextProfile: MentorProfile = {
+                            ...savedProfile,
+                            ...(updatedUser || {}),
+                            availableSlots: updatedSlots,
+                            timezone: updatedTimezone,
+                          };
+                          setSavedProfile(nextProfile);
+                          localStorage.setItem(
+                            "goc_user",
+                            JSON.stringify(updatedUser || nextProfile)
+                          );
+                          window.dispatchEvent(new Event("goc_user_updated"));
+                        }}
+                      />
+                    )}
+                    {activeTab === "Requests" && (
+                      <MentorSessionsView
+                        hasToken={hasToken}
+                        onPendingCountChange={setPendingRequestsCount}
+                      />
+                    )}
                     {activeTab === "Preview" && renderPreviewView()}
                   </motion.div>
                 </AnimatePresence>

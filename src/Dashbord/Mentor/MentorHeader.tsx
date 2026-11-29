@@ -23,7 +23,7 @@ export function MentorHeader({ mentor, onLogout }: MentorHeaderProps) {
           </span>
         </div>
         <p className="text-[11.5px] text-[#8b7e85] font-semibold">
-          Manage your profile image, name, description, and account password.
+          Manage your profile, available time slots, and account password.
         </p>
       </div>
 
