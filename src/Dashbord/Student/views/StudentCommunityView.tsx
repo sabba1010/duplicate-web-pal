@@ -25,15 +25,15 @@ export function StudentCommunityView() {
       try {
         setLoading(true);
         const token = localStorage.getItem("goc_token");
-        const res = await fetch(`${API_BASE}/api/chat/mentors`, {
+        const res = await fetch(`${API_BASE}/api/users/mentors`, {
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
         });
         if (res.ok) {
           const data = await res.json();
-          setMentors(data || []);
+          setMentors(Array.isArray(data) ? data : data.mentors || []);
         }
       } catch (err) {
         console.error("Error fetching mentors:", err);
