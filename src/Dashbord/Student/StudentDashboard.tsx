@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { StudentSidebar, TabType } from "./StudentSidebar";
-import { StudentLiveChat } from "./StudentLiveChat";
+// import { StudentLiveChat } from "./StudentLiveChat";
 import { AnimatePresence, motion } from "framer-motion";
 
 // Views
@@ -82,7 +82,7 @@ export function StudentDashboard() {
       style={{ backgroundColor: "#ffffff" }}
     >
       <div className="flex-1 p-4 max-w-[1536px] w-full mx-auto">
-        <div className="grid grid-cols-1 xl:grid-cols-[180px_1fr_400px] gap-3 items-start min-h-[calc(100vh-2rem)]">
+        <div className="grid grid-cols-1 xl:grid-cols-[180px_1fr] gap-3 items-start min-h-[calc(100vh-2rem)]">
           {/* LEFT SIDEBAR */}
           <div>
             <StudentSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
@@ -107,10 +107,11 @@ export function StudentDashboard() {
             </div>
           </main>
 
-          {/* RIGHT SIDEBAR: LIVE CHAT */}
+          {/* RIGHT SIDEBAR: LIVE CHAT (Disabled)
           <div>
             <StudentLiveChat user={user} />
           </div>
+          */}
         </div>
       </div>
     </div>
