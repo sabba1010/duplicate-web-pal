@@ -17,6 +17,7 @@ import {
   Globe,
   GraduationCap,
   Linkedin,
+  Star,
 } from "lucide-react";
 import { API_BASE } from "@/lib/api";
 import {
@@ -63,6 +64,8 @@ interface MentorItem {
   availableSlots?: AvailableSlot[];
   timezone?: string;
   mentorCapacity?: MentorCapacity;
+  ratingStats?: { average: number | null; totalReviews: number };
+  completedSessionsCount?: number;
   capacityStats?: MentorCapacityStats;
 }
 
@@ -155,6 +158,13 @@ export function StudentCommunityView() {
   const [cancelSession, setCancelSession] = useState<MentorSessionItem | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [submittingCancel, setSubmittingCancel] = useState(false);
+
+  // Rate mentor modal state
+  const [rateSessionTarget, setRateSessionTarget] = useState<MentorSessionItem | null>(null);
+  const [ratingValue, setRatingValue] = useState<number>(5);
+  const [reviewText, setReviewText] = useState<string>("");
+  const [rateError, setRateError] = useState<string>("");
+  const [submittingRate, setSubmittingRate] = useState<boolean>(false);
 
   const fetchMentors = async () => {
     try {
@@ -531,6 +541,52 @@ export function StudentCommunityView() {
     }
   };
 
+  const openRateModal = (session: MentorSessionItem) => {
+    setRateSessionTarget(session);
+    setRatingValue(session.rating || 5);
+    setReviewText(session.review || "");
+    setRateError("");
+  };
+
+  const handleSubmitRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rateSessionTarget) return;
+    const token = localStorage.getItem("goc_token");
+    if (!token) return;
+
+    setRateError("");
+    setSubmittingRate(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/mentorship/${rateSessionTarget._id}/rate`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            rating: ratingValue,
+            review: reviewText.trim(),
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Could not submit rating");
+      }
+
+      setRateSessionTarget(null);
+      await Promise.all([fetchMySessions(), fetchMentors()]);
+      setBannerSuccess("Thank you! Your mentor rating has been submitted.");
+      setTimeout(() => setBannerSuccess(""), 4500);
+    } catch (err: any) {
+      setRateError(err.message || "Failed to submit rating.");
+    } finally {
+      setSubmittingRate(false);
+    }
+  };
+
   const filteredMentors = mentors.filter((m) => {
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
@@ -755,6 +811,13 @@ export function StudentCommunityView() {
                             <Sparkles className="w-2.5 h-2.5" />
                             MENTOR
                           </span>
+                          {mentor.ratingStats?.average !== null &&
+                            mentor.ratingStats?.average !== undefined && (
+                              <span className="inline-flex items-center gap-0.5 text-[9.5px] font-extrabold text-amber-600 bg-yellow-50 border border-yellow-200 px-2 py-0.5 rounded-full">
+                                <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                                {mentor.ratingStats.average} ({mentor.ratingStats.totalReviews})
+                              </span>
+                            )}
                           {isPaused ? (
                             <span className="text-[9.5px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
                               Paused
@@ -1012,11 +1075,13 @@ export function StudentCommunityView() {
                           className={`text-[10.5px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
                             session.status === "Accepted"
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : session.status === "Pending"
-                                ? "bg-amber-50 text-amber-700 border-amber-200"
-                                : session.status === "Cancelled"
-                                  ? "bg-gray-100 text-gray-600 border-gray-200"
-                                  : "bg-rose-50 text-rose-600 border-rose-200"
+                              : session.status === "Completed"
+                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                : session.status === "Pending"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : session.status === "Cancelled"
+                                    ? "bg-gray-100 text-gray-600 border-gray-200"
+                                    : "bg-rose-50 text-rose-600 border-rose-200"
                           }`}
                         >
                           {session.status}
@@ -1059,6 +1124,37 @@ export function StudentCommunityView() {
                           {session.cancelReason ? ` · "${session.cancelReason}"` : ""} — Slot is free for booking again.
                         </p>
                       )}
+                      {typeof session.rating === "number" && session.rating >= 1 && (
+                        <div className="pt-2 border-t border-[#f1e4e9] flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600">
+                            <div className="flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <Star
+                                  key={n}
+                                  className={`w-3 h-3 ${
+                                    (session.rating || 0) >= n
+                                      ? "text-amber-400 fill-amber-400"
+                                      : "text-gray-200"
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span>Your rating: {session.rating}/5</span>
+                          </div>
+                          {session.review && (
+                            <p className="text-[11.5px] font-semibold text-[#6b5e65]">
+                              &ldquo;{session.review}&rdquo;
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      {session.status === "Completed" && !session.rating && (
+                        <div className="pt-2 border-t border-amber-200/70 flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-bold text-amber-700">
+                          <span>
+                            Session completed! Share your rating &amp; review to help other students.
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1072,6 +1168,23 @@ export function StudentCommunityView() {
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span>Join Meeting</span>
                         </a>
+                      )}
+
+                      {(session.status === "Completed" || session.status === "Accepted") && (
+                        <button
+                          type="button"
+                          onClick={() => openRateModal(session)}
+                          className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11.5px] font-extrabold transition-colors cursor-pointer ${
+                            session.status === "Completed" && !session.rating
+                              ? "bg-amber-400 hover:bg-amber-500 text-[#2a2026] shadow-xs"
+                              : "border border-amber-200 bg-yellow-50/70 text-amber-700 hover:bg-amber-100"
+                          }`}
+                        >
+                          <Star className="w-3.5 h-3.5 fill-current" />
+                          <span>
+                            {session.rating ? "Update Review" : "Leave Rating & Review"}
+                          </span>
+                        </button>
                       )}
 
                       {(session.status === "Pending" || session.status === "Accepted") && (
@@ -1532,6 +1645,103 @@ export function StudentCommunityView() {
                     <Ban className="w-3.5 h-3.5" />
                   )}
                   <span>Confirm Cancel</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Rate Mentor Modal */}
+      {rateSessionTarget && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[26px] border border-[#f1e4e9] shadow-2xl w-full max-w-[440px]">
+            <div className="px-6 py-4 border-b border-[#f1e4e9] bg-yellow-50/70 flex items-center justify-between">
+              <div>
+                <h3 className="text-[15px] font-black text-[#2a2026]">
+                  Rate {rateSessionTarget.mentor?.name}
+                </h3>
+                <p className="text-[11px] font-semibold text-[#8b7e85]">
+                  Topic: {rateSessionTarget.topic}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRateSessionTarget(null)}
+                className="p-1.5 rounded-full text-[#8b7e85] hover:bg-yellow-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitRating} className="p-6 space-y-4">
+              {rateError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-[12px] font-bold">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{rateError}</span>
+                </div>
+              )}
+
+              <div className="text-center space-y-2">
+                <label className="block text-[12px] font-extrabold text-[#2a2026]">
+                  How helpful was this session?
+                </label>
+                <div className="flex items-center justify-center gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRatingValue(star)}
+                      className="p-1 transition-transform hover:scale-110 cursor-pointer"
+                      aria-label={`Rate ${star} stars`}
+                    >
+                      <Star
+                        className={`w-8 h-8 ${
+                          ratingValue >= star
+                            ? "text-amber-400 fill-amber-400"
+                            : "text-gray-200"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[12px] font-black text-amber-600">
+                  {ratingValue} / 5 Stars
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+                  Write a Short Review (optional)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                  placeholder="Share what you learned or how this mentor helped you..."
+                  className="w-full text-[12.5px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-xl px-3.5 py-2.5 outline-none focus:border-[#f14f98] resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRateSessionTarget(null)}
+                  className="px-4 py-2 rounded-full border border-[#f1e4e9] text-[#8b7e85] text-[12px] font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingRate}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#f14f98] hover:bg-[#cf3478] text-white text-[12px] font-extrabold disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingRate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Star className="w-3.5 h-3.5 fill-white" />
+                  )}
+                  <span>Submit Rating</span>
                 </button>
               </div>
             </form>

@@ -13,6 +13,8 @@ import {
   Inbox,
   CalendarClock,
   Ban,
+  CheckCircle2,
+  Star,
 } from "lucide-react";
 import { API_BASE } from "../../lib/api";
 import {
@@ -47,9 +49,12 @@ export interface MentorSessionItem {
   sessionDate: string;
   topic: string;
   notes?: string;
-  status: "Pending" | "Accepted" | "Rejected" | "Cancelled";
+  status: "Pending" | "Accepted" | "Completed" | "Rejected" | "Cancelled";
   meetingLink?: string;
   mentorNote?: string;
+  rating?: number | null;
+  review?: string;
+  ratedAt?: string | null;
   rescheduledFrom?: {
     day?: string;
     startTime?: string;
@@ -109,7 +114,7 @@ export function MentorSessionsView({
   const [sessions, setSessions] = useState<MentorSessionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<
-    "All" | "Pending" | "Accepted" | "Rejected" | "Cancelled"
+    "All" | "Pending" | "Accepted" | "Completed" | "Rejected" | "Cancelled"
   >("All");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -177,7 +182,7 @@ export function MentorSessionsView({
 
   const handleUpdateStatus = async (
     sessionId: string,
-    status: "Accepted" | "Rejected"
+    status: "Accepted" | "Completed" | "Rejected"
   ) => {
     const token = localStorage.getItem("goc_token");
     if (!token) return;
@@ -207,7 +212,9 @@ export function MentorSessionsView({
       setSuccess(
         status === "Accepted"
           ? "Session accepted! The student has been notified and it was added to their calendar."
-          : "Session declined and the slot is free again."
+          : status === "Completed"
+            ? "Session marked as Completed! The student can now rate this session."
+            : "Session declined and the slot is free again."
       );
       setTimeout(() => setSuccess(""), 4500);
     } catch (err: any) {
@@ -420,7 +427,7 @@ export function MentorSessionsView({
 
       {/* Filter Pills */}
       <div className="flex flex-wrap gap-2">
-        {(["All", "Pending", "Accepted", "Rejected", "Cancelled"] as const).map((tab) => (
+        {(["All", "Pending", "Accepted", "Completed", "Rejected", "Cancelled"] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -512,11 +519,13 @@ export function MentorSessionsView({
                       className={`text-[10.5px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
                         session.status === "Accepted"
                           ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : session.status === "Pending"
-                            ? "bg-amber-50 text-amber-700 border-amber-200"
-                            : session.status === "Cancelled"
-                              ? "bg-gray-100 text-gray-600 border-gray-200"
-                              : "bg-rose-50 text-rose-600 border-rose-200"
+                          : session.status === "Completed"
+                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                            : session.status === "Pending"
+                              ? "bg-amber-50 text-amber-700 border-amber-200"
+                              : session.status === "Cancelled"
+                                ? "bg-gray-100 text-gray-600 border-gray-200"
+                                : "bg-rose-50 text-rose-600 border-rose-200"
                       }`}
                     >
                       {session.status}
@@ -567,6 +576,31 @@ export function MentorSessionsView({
                           : "User"}
                       {session.cancelReason ? ` · Reason: "${session.cancelReason}"` : ""} — Slot is free for booking again.
                     </p>
+                  )}
+
+                  {typeof session.rating === "number" && session.rating >= 1 && (
+                    <div className="pt-2 border-t border-[#f1e4e9] flex flex-col gap-1">
+                      <div className="flex items-center gap-1.5 text-[11.5px] font-extrabold text-amber-600">
+                        <div className="flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star
+                              key={n}
+                              className={`w-3.5 h-3.5 ${
+                                (session.rating || 0) >= n
+                                  ? "text-amber-400 fill-amber-400"
+                                  : "text-gray-200"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <span>Student rated {session.rating} / 5</span>
+                      </div>
+                      {session.review && (
+                        <p className="text-[12px] font-semibold text-[#6b5e65]">
+                          &ldquo;{session.review}&rdquo;
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -663,6 +697,18 @@ export function MentorSessionsView({
                         >
                           <Ban className="w-3.5 h-3.5" />
                           <span>Cancel Meeting</span>
+                        </button>
+                      )}
+
+                      {session.status === "Accepted" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleUpdateStatus(session._id, "Completed")}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[12px] font-extrabold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Mark Completed</span>
                         </button>
                       )}
 

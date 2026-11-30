@@ -1,8 +1,8 @@
-import { User, CalendarClock, Inbox, Eye, LogOut, GraduationCap } from "lucide-react";
+import { LayoutGrid, User, CalendarClock, Inbox, Eye, LogOut, GraduationCap } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 
-export type MentorTabType = "Profile" | "Availability" | "Requests" | "Preview";
+export type MentorTabType = "Overview" | "Profile" | "Availability" | "Requests" | "Preview";
 
 interface MentorSidebarProps {
   activeTab: MentorTabType;
@@ -26,6 +26,7 @@ export function MentorSidebar({
   onLogout,
 }: MentorSidebarProps) {
   const tabs: { id: MentorTabType; label: string; icon: typeof User; badge?: string }[] = [
+    { id: "Overview", label: "Overview", icon: LayoutGrid },
     { id: "Profile", label: "Edit Profile", icon: User },
     {
       id: "Availability",

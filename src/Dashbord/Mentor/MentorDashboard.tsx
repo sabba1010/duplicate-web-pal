@@ -37,6 +37,7 @@ import {
   formatTime12h,
 } from "./MentorAvailabilityView";
 import { MentorSessionsView } from "./MentorSessionsView";
+import { MentorOverviewView } from "./MentorOverviewView";
 
 interface MentorProfile {
   id?: string;
@@ -98,13 +99,14 @@ function getPasswordStrength(password: string): {
 }
 
 export function MentorDashboard() {
-  const [activeTab, setActiveTabState] = useState<MentorTabType>("Profile");
+  const [activeTab, setActiveTabState] = useState<MentorTabType>("Overview");
   const [pendingRequestsCount, setPendingRequestsCount] = useState<number>(0);
   const [capacityUsage, setCapacityUsage] = useState<CapacityUsage | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("goc_mentor_tab") as MentorTabType | null;
     if (
+      saved === "Overview" ||
       saved === "Profile" ||
       saved === "Availability" ||
       saved === "Requests" ||
@@ -1522,6 +1524,22 @@ export function MentorDashboard() {
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.2, ease: "easeInOut" }}
                   >
+                    {activeTab === "Overview" && (
+                      <MentorOverviewView
+                        mentor={{
+                          name: form.name || savedProfile.name,
+                          avatar: form.avatar || savedProfile.avatar,
+                          jobTitle: form.jobTitle || savedProfile.jobTitle,
+                          company: form.company || savedProfile.company,
+                          availableSlots: savedProfile.availableSlots,
+                          mentorCapacity: savedProfile.mentorCapacity,
+                        }}
+                        hasToken={hasToken}
+                        onNavigate={setActiveTab}
+                        onPendingCountChange={setPendingRequestsCount}
+                        onCapacityUsageChange={setCapacityUsage}
+                      />
+                    )}
                     {activeTab === "Profile" && renderProfileView()}
                     {activeTab === "Availability" && (
                       <MentorAvailabilityView

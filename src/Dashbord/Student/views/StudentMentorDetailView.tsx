@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   FileText,
   Loader2,
+  Star,
 } from "lucide-react";
 import { API_BASE } from "@/lib/api";
 import {
@@ -43,6 +44,20 @@ export interface MentorDetailItem {
   availableSlots?: AvailableSlot[];
   timezone?: string;
   mentorCapacity?: MentorCapacity;
+  ratingStats?: {
+    average: number | null;
+    totalReviews: number;
+    breakdown?: Record<number, number>;
+  };
+  completedSessionsCount?: number;
+  recentReviews?: {
+    _id: string;
+    rating: number;
+    review?: string;
+    topic?: string;
+    ratedAt?: string;
+    student?: { name?: string; avatar?: string };
+  }[];
   createdAt?: string;
   capacityStats?: {
     todaySessions: number;
@@ -194,6 +209,13 @@ export function StudentMentorDetailView({
                   <Sparkles className="w-3 h-3" />
                   Verified Mentor
                 </span>
+                {mentor.ratingStats?.average !== null &&
+                  mentor.ratingStats?.average !== undefined && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-700 bg-yellow-50 border border-yellow-200 px-2.5 py-0.5 rounded-full">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      {mentor.ratingStats.average} / 5 ({mentor.ratingStats.totalReviews})
+                    </span>
+                  )}
                 {isPaused ? (
                   <span className="text-[10px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
                     Bookings Paused
@@ -324,10 +346,17 @@ export function StudentMentorDetailView({
 
           <div className="bg-white border border-[#f1e4e9] rounded-2xl p-3.5">
             <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8b7e85]">
-              Weekly Slots
+              Completed / Rating
             </div>
-            <div className="text-[16px] font-black text-[#2a2026] mt-0.5">
-              {slots.length} {slots.length === 1 ? "slot" : "slots"}
+            <div className="text-[16px] font-black text-[#2a2026] mt-0.5 flex items-center gap-2">
+              <span>{mentor.completedSessionsCount ?? 0} done</span>
+              {mentor.ratingStats?.average !== null &&
+                mentor.ratingStats?.average !== undefined && (
+                  <span className="inline-flex items-center gap-0.5 text-[12px] text-amber-600">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    {mentor.ratingStats.average}
+                  </span>
+                )}
             </div>
           </div>
         </div>
@@ -404,6 +433,139 @@ export function StudentMentorDetailView({
               <p className="text-[12.5px] font-semibold text-[#a79aa1]">
                 No expertise tags listed yet.
               </p>
+            )}
+          </section>
+
+          {/* Student Ratings & Reviews (Visible to all students) */}
+          <section className="bg-white border border-[#f1e4e9] rounded-[22px] p-6 space-y-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[14px] font-black text-[#2a2026] flex items-center gap-2">
+                <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                <span>
+                  Student Ratings &amp; Reviews (
+                  {mentor.ratingStats?.totalReviews ?? mentor.recentReviews?.length ?? 0})
+                </span>
+              </h2>
+              {mentor.ratingStats?.average !== null &&
+                mentor.ratingStats?.average !== undefined && (
+                  <div className="inline-flex items-center gap-1.5 bg-yellow-50 border border-yellow-200 px-3 py-1 rounded-full">
+                    <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                    <span className="text-[12.5px] font-black text-[#2a2026]">
+                      {mentor.ratingStats.average}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#8b7e85]">/ 5</span>
+                  </div>
+                )}
+            </div>
+
+            {/* Star Distribution Bars */}
+            {mentor.ratingStats?.breakdown &&
+              (mentor.ratingStats.totalReviews || 0) > 0 && (
+                <div className="p-4 rounded-2xl bg-[#fff7fa]/60 border border-[#f1e4e9] space-y-1.5">
+                  {[5, 4, 3, 2, 1].map((star) => {
+                    const count = mentor.ratingStats?.breakdown?.[star] || 0;
+                    const total = mentor.ratingStats?.totalReviews || 1;
+                    const pct = Math.round((count / total) * 100);
+                    return (
+                      <div key={star} className="flex items-center gap-2.5 text-[11px] font-bold">
+                        <span className="w-10 text-[#2a2026] inline-flex items-center gap-0.5 shrink-0">
+                          {star}
+                          <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                        </span>
+                        <div className="flex-1 h-2 rounded-full bg-[#f1e4e9] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-amber-400 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="w-7 text-right text-[#8b7e85] shrink-0">
+                          {count}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+            {/* Reviews List */}
+            {!mentor.recentReviews || mentor.recentReviews.length === 0 ? (
+              <div className="text-center py-6 rounded-2xl bg-[#fff7fa]/50 border border-dashed border-[#fde8f1] space-y-1">
+                <Star className="w-6 h-6 text-amber-300 mx-auto" />
+                <p className="text-[13px] font-extrabold text-[#2a2026]">
+                  No student reviews yet
+                </p>
+                <p className="text-[11.5px] font-semibold text-[#8b7e85]">
+                  Be the first to book a session and share a review with other students!
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {mentor.recentReviews.map((rev) => {
+                  const reviewerAvatar =
+                    rev.student?.avatar ||
+                    `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
+                      rev.student?.name || "Student"
+                    )}`;
+                  const ratedDate = rev.ratedAt
+                    ? new Date(rev.ratedAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "";
+
+                  return (
+                    <div
+                      key={rev._id}
+                      className="p-4 rounded-2xl border border-[#f1e4e9] bg-[#fff7fa]/40 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={reviewerAvatar}
+                            alt={rev.student?.name || "Student"}
+                            className="w-8 h-8 rounded-full object-cover border border-[#fde8f1] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-[12.5px] font-black text-[#2a2026] truncate">
+                              {rev.student?.name || "GOC Student"}
+                            </div>
+                            {ratedDate && (
+                              <div className="text-[10px] font-semibold text-[#8b7e85]">
+                                {ratedDate}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star
+                              key={n}
+                              className={`w-3.5 h-3.5 ${
+                                rev.rating >= n
+                                  ? "text-amber-400 fill-amber-400"
+                                  : "text-gray-200"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {rev.topic && (
+                        <div className="text-[11px] font-extrabold text-[#cf3478]">
+                          Session: {rev.topic}
+                        </div>
+                      )}
+
+                      {rev.review && (
+                        <p className="text-[12.5px] font-semibold text-[#4a3e45] leading-relaxed whitespace-pre-line">
+                          &ldquo;{rev.review}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
         </div>
