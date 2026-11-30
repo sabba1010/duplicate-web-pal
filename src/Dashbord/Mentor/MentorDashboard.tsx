@@ -16,6 +16,14 @@ import {
   FileText,
   CalendarClock,
   Clock,
+  Briefcase,
+  Building2,
+  GraduationCap,
+  Award,
+  Linkedin,
+  Plus,
+  X,
+  ExternalLink,
 } from "lucide-react";
 import { API_BASE } from "../../lib/api";
 import { MentorSidebar, MentorTabType } from "./MentorSidebar";
@@ -39,6 +47,12 @@ interface MentorProfile {
   role: string;
   avatar: string;
   bio: string;
+  jobTitle: string;
+  company: string;
+  education: string;
+  professionalExperience: string;
+  expertise: string[];
+  linkedinUrl: string;
   availableSlots: AvailableSlot[];
   timezone: string;
   mentorCapacity: MentorCapacity;
@@ -46,7 +60,24 @@ interface MentorProfile {
 }
 
 const MAX_BIO_LENGTH = 500;
+const MAX_EXPERIENCE_LENGTH = 1000;
 const MAX_IMAGE_SIZE_MB = 5;
+
+const SUGGESTED_EXPERTISE = [
+  "STEM",
+  "Software Engineering",
+  "Product Management",
+  "Business & Finance",
+  "Medicine & Healthcare",
+  "Law & Policy",
+  "Design & Arts",
+  "Scholarships",
+  "College Essays",
+  "Resume Review",
+  "Interview Prep",
+  "Leadership",
+  "Research",
+];
 
 function getPasswordStrength(password: string): {
   score: number;
@@ -96,6 +127,12 @@ export function MentorDashboard() {
     role: "mentor",
     avatar: "",
     bio: "",
+    jobTitle: "",
+    company: "",
+    education: "",
+    professionalExperience: "",
+    expertise: [],
+    linkedinUrl: "",
     availableSlots: [],
     timezone: "UTC",
     mentorCapacity: DEFAULT_MENTOR_CAPACITY,
@@ -105,7 +142,14 @@ export function MentorDashboard() {
     name: "",
     bio: "",
     avatar: "",
+    jobTitle: "",
+    company: "",
+    education: "",
+    professionalExperience: "",
+    expertise: [] as string[],
+    linkedinUrl: "",
   });
+  const [expertiseInput, setExpertiseInput] = useState("");
 
   // Password state (integrated inside Edit Profile)
   const [passwordForm, setPasswordForm] = useState({
@@ -141,6 +185,12 @@ export function MentorDashboard() {
             role: parsed.role || "mentor",
             avatar: parsed.avatar || "",
             bio: parsed.bio || "",
+            jobTitle: parsed.jobTitle || "",
+            company: parsed.company || "",
+            education: parsed.education || "",
+            professionalExperience: parsed.professionalExperience || "",
+            expertise: Array.isArray(parsed.expertise) ? parsed.expertise : [],
+            linkedinUrl: parsed.linkedinUrl || "",
             availableSlots: Array.isArray(parsed.availableSlots)
               ? parsed.availableSlots
               : [],
@@ -156,6 +206,12 @@ export function MentorDashboard() {
             name: initial.name,
             bio: initial.bio,
             avatar: initial.avatar,
+            jobTitle: initial.jobTitle,
+            company: initial.company,
+            education: initial.education,
+            professionalExperience: initial.professionalExperience,
+            expertise: initial.expertise,
+            linkedinUrl: initial.linkedinUrl,
           });
         } catch {
           // ignore malformed localStorage
@@ -186,6 +242,14 @@ export function MentorDashboard() {
               role: data.user.role || "mentor",
               avatar: data.user.avatar || "",
               bio: data.user.bio || "",
+              jobTitle: data.user.jobTitle || "",
+              company: data.user.company || "",
+              education: data.user.education || "",
+              professionalExperience: data.user.professionalExperience || "",
+              expertise: Array.isArray(data.user.expertise)
+                ? data.user.expertise
+                : [],
+              linkedinUrl: data.user.linkedinUrl || "",
               availableSlots: Array.isArray(data.user.availableSlots)
                 ? data.user.availableSlots
                 : [],
@@ -201,6 +265,12 @@ export function MentorDashboard() {
               name: fresh.name,
               bio: fresh.bio,
               avatar: fresh.avatar,
+              jobTitle: fresh.jobTitle,
+              company: fresh.company,
+              education: fresh.education,
+              professionalExperience: fresh.professionalExperience,
+              expertise: fresh.expertise,
+              linkedinUrl: fresh.linkedinUrl,
             });
             localStorage.setItem("goc_user", JSON.stringify(data.user));
           }
@@ -233,7 +303,34 @@ export function MentorDashboard() {
   const hasProfileChanges =
     form.name !== savedProfile.name ||
     form.bio !== savedProfile.bio ||
-    form.avatar !== savedProfile.avatar;
+    form.avatar !== savedProfile.avatar ||
+    form.jobTitle !== savedProfile.jobTitle ||
+    form.company !== savedProfile.company ||
+    form.education !== savedProfile.education ||
+    form.professionalExperience !== savedProfile.professionalExperience ||
+    form.linkedinUrl !== savedProfile.linkedinUrl ||
+    JSON.stringify(form.expertise) !== JSON.stringify(savedProfile.expertise);
+
+  const addExpertiseTag = (rawTag: string) => {
+    const clean = rawTag.trim();
+    if (!clean) return;
+    if (form.expertise.length >= 20) return;
+    if (form.expertise.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setExpertiseInput("");
+      return;
+    }
+    setForm((prev) => ({ ...prev, expertise: [...prev.expertise, clean] }));
+    setExpertiseInput("");
+    setError("");
+  };
+
+  const removeExpertiseTag = (tagToRemove: string) => {
+    setForm((prev) => ({
+      ...prev,
+      expertise: prev.expertise.filter((t) => t !== tagToRemove),
+    }));
+    setError("");
+  };
 
   const hasPasswordInput =
     passwordForm.currentPassword.length > 0 ||
@@ -333,6 +430,11 @@ export function MentorDashboard() {
 
     const trimmedName = form.name.trim();
     const trimmedBio = form.bio.trim();
+    const trimmedJobTitle = form.jobTitle.trim();
+    const trimmedCompany = form.company.trim();
+    const trimmedEducation = form.education.trim();
+    const trimmedExperience = form.professionalExperience.trim();
+    const trimmedLinkedin = form.linkedinUrl.trim();
 
     if (!trimmedName) {
       setError("Name is required.");
@@ -340,8 +442,28 @@ export function MentorDashboard() {
     }
 
     if (trimmedBio.length > MAX_BIO_LENGTH) {
-      setError(`Description must be ${MAX_BIO_LENGTH} characters or less.`);
+      setError(`Biography must be ${MAX_BIO_LENGTH} characters or less.`);
       return;
+    }
+
+    if (trimmedExperience.length > MAX_EXPERIENCE_LENGTH) {
+      setError(
+        `Professional experience must be ${MAX_EXPERIENCE_LENGTH} characters or less.`
+      );
+      return;
+    }
+
+    let normalizedLinkedin = "";
+    if (trimmedLinkedin) {
+      normalizedLinkedin = /^https?:\/\//i.test(trimmedLinkedin)
+        ? trimmedLinkedin
+        : `https://${trimmedLinkedin}`;
+      if (!/^https?:\/\/([a-z0-9-]+\.)*linkedin\.com(\/.*)?$/i.test(normalizedLinkedin)) {
+        setError(
+          "Please enter a valid LinkedIn profile URL (e.g. https://linkedin.com/in/your-name)."
+        );
+        return;
+      }
     }
 
     // Validate password section only if user started filling it
@@ -378,9 +500,25 @@ export function MentorDashboard() {
         name: trimmedName,
         bio: trimmedBio,
         avatar: form.avatar,
+        jobTitle: trimmedJobTitle,
+        company: trimmedCompany,
+        education: trimmedEducation,
+        professionalExperience: trimmedExperience,
+        expertise: form.expertise,
+        linkedinUrl: normalizedLinkedin,
       };
       setSavedProfile(updatedDemo);
-      setForm({ name: trimmedName, bio: trimmedBio, avatar: form.avatar });
+      setForm({
+        name: trimmedName,
+        bio: trimmedBio,
+        avatar: form.avatar,
+        jobTitle: trimmedJobTitle,
+        company: trimmedCompany,
+        education: trimmedEducation,
+        professionalExperience: trimmedExperience,
+        expertise: form.expertise,
+        linkedinUrl: normalizedLinkedin,
+      });
       localStorage.setItem("goc_user", JSON.stringify(updatedDemo));
       window.dispatchEvent(new Event("goc_user_updated"));
       setSuccess(
@@ -431,6 +569,12 @@ export function MentorDashboard() {
             name: trimmedName,
             bio: trimmedBio,
             avatar: form.avatar,
+            jobTitle: trimmedJobTitle,
+            company: trimmedCompany,
+            education: trimmedEducation,
+            professionalExperience: trimmedExperience,
+            expertise: form.expertise,
+            linkedinUrl: normalizedLinkedin,
           }),
         });
 
@@ -445,6 +589,15 @@ export function MentorDashboard() {
           name: data.user?.name ?? trimmedName,
           bio: data.user?.bio ?? trimmedBio,
           avatar: data.user?.avatar ?? form.avatar,
+          jobTitle: data.user?.jobTitle ?? trimmedJobTitle,
+          company: data.user?.company ?? trimmedCompany,
+          education: data.user?.education ?? trimmedEducation,
+          professionalExperience:
+            data.user?.professionalExperience ?? trimmedExperience,
+          expertise: Array.isArray(data.user?.expertise)
+            ? data.user.expertise
+            : form.expertise,
+          linkedinUrl: data.user?.linkedinUrl ?? normalizedLinkedin,
         };
 
         setSavedProfile(updated);
@@ -452,6 +605,12 @@ export function MentorDashboard() {
           name: updated.name,
           bio: updated.bio,
           avatar: updated.avatar,
+          jobTitle: updated.jobTitle,
+          company: updated.company,
+          education: updated.education,
+          professionalExperience: updated.professionalExperience,
+          expertise: updated.expertise,
+          linkedinUrl: updated.linkedinUrl,
         });
 
         localStorage.setItem("goc_user", JSON.stringify(data.user || updated));
@@ -479,7 +638,14 @@ export function MentorDashboard() {
       name: savedProfile.name,
       bio: savedProfile.bio,
       avatar: savedProfile.avatar,
+      jobTitle: savedProfile.jobTitle,
+      company: savedProfile.company,
+      education: savedProfile.education,
+      professionalExperience: savedProfile.professionalExperience,
+      expertise: savedProfile.expertise,
+      linkedinUrl: savedProfile.linkedinUrl,
     });
+    setExpertiseInput("");
     setPasswordForm({
       currentPassword: "",
       newPassword: "",
@@ -538,8 +704,15 @@ export function MentorDashboard() {
             <h1 className="text-[20px] font-black text-[#2a2026] tracking-tight truncate">
               {form.name || "Mentor Name"}
             </h1>
-            <p className="text-[12.5px] font-semibold text-[#8b7e85] line-clamp-2 mt-0.5 max-w-xl">
-              {form.bio || "Add a short description so students can learn about your experience and how you mentor."}
+            {(form.jobTitle || form.company) && (
+              <p className="text-[12.5px] font-extrabold text-[#cf3478] truncate">
+                {form.jobTitle}
+                {form.jobTitle && form.company ? " at " : ""}
+                {form.company}
+              </p>
+            )}
+            <p className="text-[12px] font-semibold text-[#8b7e85] line-clamp-2 mt-0.5 max-w-xl">
+              {form.bio || "Add your biography, role, education, and expertise so students can discover you."}
             </p>
           </div>
         </div>
@@ -580,7 +753,7 @@ export function MentorDashboard() {
               Edit Profile
             </h3>
             <p className="text-[11.5px] font-semibold text-[#8b7e85]">
-              Update your image, name, description, and password
+              Update your photo, biography, career info, expertise, LinkedIn, and password
             </p>
           </div>
         </div>
@@ -691,36 +864,109 @@ export function MentorDashboard() {
             </div>
           </div>
 
-          {/* Name */}
+          {/* Name & LinkedIn */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
+                Full Name
+              </label>
+              <input
+                type="text"
+                required
+                value={form.name}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, name: e.target.value }));
+                  setError("");
+                }}
+                placeholder="e.g. Dr. Sarah Jenkins"
+                className="w-full text-[13.5px] font-bold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+              />
+            </div>
+
+            <div>
+              <label className="text-[12px] font-extrabold text-[#2a2026] mb-1.5 flex items-center gap-1.5">
+                <Linkedin className="w-3.5 h-3.5 text-[#0a66c2]" />
+                <span>LinkedIn Profile</span>
+              </label>
+              <input
+                type="text"
+                value={form.linkedinUrl}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, linkedinUrl: e.target.value }));
+                  setError("");
+                }}
+                placeholder="https://linkedin.com/in/your-profile"
+                className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+              />
+            </div>
+          </div>
+
+          {/* Job Title & Company */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-[12px] font-extrabold text-[#2a2026] mb-1.5 flex items-center gap-1.5">
+                <Briefcase className="w-3.5 h-3.5 text-[#f14f98]" />
+                <span>Job Title</span>
+              </label>
+              <input
+                type="text"
+                value={form.jobTitle}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, jobTitle: e.target.value }));
+                  setError("");
+                }}
+                placeholder="e.g. Senior Software Engineer"
+                className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+              />
+            </div>
+
+            <div>
+              <label className="text-[12px] font-extrabold text-[#2a2026] mb-1.5 flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-[#f14f98]" />
+                <span>Company / Organization</span>
+              </label>
+              <input
+                type="text"
+                value={form.company}
+                onChange={(e) => {
+                  setForm((prev) => ({ ...prev, company: e.target.value }));
+                  setError("");
+                }}
+                placeholder="e.g. Google, Harvard Medical, Goldman Sachs"
+                className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+              />
+            </div>
+          </div>
+
+          {/* Education */}
           <div>
-            <label className="block text-[12px] font-extrabold text-[#2a2026] mb-1.5">
-              Full Name
+            <label className="text-[12px] font-extrabold text-[#2a2026] mb-1.5 flex items-center gap-1.5">
+              <GraduationCap className="w-3.5 h-3.5 text-[#f14f98]" />
+              <span>Education</span>
             </label>
             <input
               type="text"
-              required
-              value={form.name}
+              value={form.education}
               onChange={(e) => {
-                setForm((prev) => ({ ...prev, name: e.target.value }));
+                setForm((prev) => ({ ...prev, education: e.target.value }));
                 setError("");
               }}
-              placeholder="e.g. Dr. Sarah Jenkins"
-              className="w-full text-[13.5px] font-bold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
+              placeholder="e.g. B.S. in Computer Science, Stanford University · MBA, Wharton"
+              className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[12px] px-4 py-2.5 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all placeholder:text-[#b4a6ae]"
             />
           </div>
 
-          {/* Description / Bio */}
+          {/* Biography */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-[12px] font-extrabold text-[#2a2026] flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5 text-[#f14f98]" />
-                <span>Description</span>
+                <span>Biography</span>
               </label>
               <span
-                className={`text-[11px] font-bold ${form.bio.length > MAX_BIO_LENGTH
-                  ? "text-rose-500"
-                  : "text-[#8b7e85]"
-                  }`}
+                className={`text-[11px] font-bold ${
+                  form.bio.length > MAX_BIO_LENGTH ? "text-rose-500" : "text-[#8b7e85]"
+                }`}
               >
                 {form.bio.length} / {MAX_BIO_LENGTH}
               </span>
@@ -733,9 +979,115 @@ export function MentorDashboard() {
                 setForm((prev) => ({ ...prev, bio: e.target.value }));
                 setError("");
               }}
-              placeholder="Write a short description about yourself, your field, achievements, and how you help students..."
+              placeholder="Introduce yourself to students — your story, passions, and what motivates you as a mentor..."
               className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[14px] px-4 py-3 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all resize-y placeholder:text-[#b4a6ae] leading-relaxed"
             />
+          </div>
+
+          {/* Professional Experience */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[12px] font-extrabold text-[#2a2026] flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 text-[#f14f98]" />
+                <span>Professional Experience</span>
+              </label>
+              <span
+                className={`text-[11px] font-bold ${
+                  form.professionalExperience.length > MAX_EXPERIENCE_LENGTH
+                    ? "text-rose-500"
+                    : "text-[#8b7e85]"
+                }`}
+              >
+                {form.professionalExperience.length} / {MAX_EXPERIENCE_LENGTH}
+              </span>
+            </div>
+            <textarea
+              rows={4}
+              maxLength={MAX_EXPERIENCE_LENGTH}
+              value={form.professionalExperience}
+              onChange={(e) => {
+                setForm((prev) => ({
+                  ...prev,
+                  professionalExperience: e.target.value,
+                }));
+                setError("");
+              }}
+              placeholder="Share your career journey, key roles, industries, notable projects, or mentoring experience..."
+              className="w-full text-[13px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-[14px] px-4 py-3 outline-none focus:border-[#f14f98] focus:ring-2 focus:ring-[#f14f98]/15 transition-all resize-y placeholder:text-[#b4a6ae] leading-relaxed"
+            />
+          </div>
+
+          {/* Expertise Tags */}
+          <div className="p-4 rounded-[18px] bg-[#fff7fa]/70 border border-[#f1e4e9] space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-[12px] font-extrabold text-[#2a2026] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#f14f98]" />
+                <span>Expertise</span>
+              </label>
+              <span className="text-[11px] font-bold text-[#8b7e85]">
+                {form.expertise.length} / 20 skills
+              </span>
+            </div>
+
+            {form.expertise.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {form.expertise.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f14f98] text-white text-[11.5px] font-extrabold shadow-2xs"
+                  >
+                    <span>{tag}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeExpertiseTag(tag)}
+                      className="hover:bg-white/20 rounded-full p-0.5 cursor-pointer"
+                      aria-label={`Remove ${tag}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={expertiseInput}
+                onChange={(e) => setExpertiseInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === ",") {
+                    e.preventDefault();
+                    addExpertiseTag(expertiseInput);
+                  }
+                }}
+                placeholder="Type an expertise (e.g. Data Science, Essay Editing) & press Enter"
+                className="flex-1 text-[12.5px] font-semibold text-[#2a2026] bg-white border border-[#f1e4e9] rounded-[12px] px-3.5 py-2 outline-none focus:border-[#f14f98]"
+              />
+              <button
+                type="button"
+                onClick={() => addExpertiseTag(expertiseInput)}
+                className="inline-flex items-center gap-1 px-4 py-2 rounded-[12px] bg-[#2a2026] hover:bg-[#1a1317] text-white text-[12px] font-extrabold transition-colors cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {SUGGESTED_EXPERTISE.filter(
+                (s) => !form.expertise.some((e) => e.toLowerCase() === s.toLowerCase())
+              ).map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => addExpertiseTag(suggestion)}
+                  className="text-[11px] font-bold text-[#8b7e85] hover:text-[#cf3478] bg-white border border-[#f1e4e9] hover:border-[#f14f98] px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                >
+                  + {suggestion}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Change Password Section (inside Edit Profile) */}
@@ -941,18 +1293,45 @@ export function MentorDashboard() {
         </div>
 
         <div className="bg-[#fff7fa]/60 border border-[#f1e4e9] rounded-[24px] p-6 sm:p-10 flex justify-center">
-          <div className="w-full max-w-[340px] border border-[#f1e4e9] rounded-[22px] bg-white p-6 shadow-md flex flex-col">
-            <div className="flex gap-4 items-center mb-4">
+          <div className="w-full max-w-[460px] border border-[#f1e4e9] rounded-[22px] bg-white p-6 shadow-md flex flex-col">
+            <div className="flex gap-4 items-start mb-4">
               <img
                 src={previewAvatar}
                 alt={form.name || "Mentor"}
                 className="w-16 h-16 rounded-full object-cover shrink-0 border-2 border-[#fde8f1]"
               />
               <div className="min-w-0 flex-1">
-                <div className="text-[16px] font-black text-[#2a2026] truncate">
-                  {form.name || "Your Mentor Name"}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[16px] font-black text-[#2a2026] truncate">
+                      {form.name || "Your Mentor Name"}
+                    </div>
+                    {(form.jobTitle || form.company) && (
+                      <div className="text-[12px] font-extrabold text-[#cf3478] truncate">
+                        {form.jobTitle}
+                        {form.jobTitle && form.company ? " · " : ""}
+                        {form.company}
+                      </div>
+                    )}
+                  </div>
+                  {form.linkedinUrl && (
+                    <a
+                      href={
+                        /^https?:\/\//i.test(form.linkedinUrl)
+                          ? form.linkedinUrl
+                          : `https://${form.linkedinUrl}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#e8f3ff] text-[#0a66c2] hover:bg-[#0a66c2] hover:text-white text-[10.5px] font-extrabold transition-colors shrink-0"
+                    >
+                      <Linkedin className="w-3 h-3" />
+                      <span>LinkedIn</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  )}
                 </div>
-                <div className="inline-flex items-center gap-1 mt-1 text-[10px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2.5 py-0.5 rounded-full">
+                <div className="inline-flex items-center gap-1 mt-1.5 text-[10px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2.5 py-0.5 rounded-full">
                   <Sparkles className="w-2.5 h-2.5" />
                   MENTOR
                 </div>
@@ -961,8 +1340,57 @@ export function MentorDashboard() {
 
             <p className="text-[13px] font-semibold text-[#6b5e65] leading-relaxed mb-4 whitespace-pre-line">
               {form.bio ||
-                "No description added yet. Go to Edit Profile to introduce yourself to students."}
+                "No biography added yet. Go to Edit Profile to introduce yourself to students."}
             </p>
+
+            {/* Education & Experience */}
+            {(form.education || form.professionalExperience) && (
+              <div className="mb-4 pt-3 border-t border-[#f9f0f5] space-y-2.5 text-[12px]">
+                {form.education && (
+                  <div className="flex items-start gap-2">
+                    <GraduationCap className="w-4 h-4 text-[#f14f98] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8b7e85]">
+                        Education
+                      </div>
+                      <div className="font-bold text-[#2a2026]">{form.education}</div>
+                    </div>
+                  </div>
+                )}
+                {form.professionalExperience && (
+                  <div className="flex items-start gap-2">
+                    <Award className="w-4 h-4 text-[#f14f98] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8b7e85]">
+                        Professional Experience
+                      </div>
+                      <p className="font-semibold text-[#6b5e65] whitespace-pre-line leading-relaxed">
+                        {form.professionalExperience}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Expertise Chips */}
+            {form.expertise.length > 0 && (
+              <div className="mb-4 pt-3 border-t border-[#f9f0f5] space-y-1.5">
+                <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#8b7e85]">
+                  Expertise
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {form.expertise.map((skill) => (
+                    <span
+                      key={skill}
+                      className="text-[10.5px] font-extrabold text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2.5 py-0.5 rounded-full"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Available Time Slots Preview */}
             <div className="mb-4 pt-3 border-t border-[#f9f0f5] space-y-2">

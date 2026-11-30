@@ -15,6 +15,8 @@ import {
   Sparkles,
   MessageSquare,
   Globe,
+  GraduationCap,
+  Linkedin,
 } from "lucide-react";
 import { API_BASE } from "@/lib/api";
 import {
@@ -26,6 +28,7 @@ import {
   type MentorCapacity,
 } from "../../Mentor/MentorAvailabilityView";
 import type { MentorSessionItem } from "../../Mentor/MentorSessionsView";
+import { StudentMentorDetailView } from "./StudentMentorDetailView";
 
 interface MentorCapacityStats {
   todaySessions: number;
@@ -51,6 +54,12 @@ interface MentorItem {
   role?: string;
   school?: string;
   bio?: string;
+  jobTitle?: string;
+  company?: string;
+  education?: string;
+  professionalExperience?: string;
+  expertise?: string[];
+  linkedinUrl?: string;
   availableSlots?: AvailableSlot[];
   timezone?: string;
   mentorCapacity?: MentorCapacity;
@@ -125,6 +134,7 @@ export function StudentCommunityView() {
 
   // Booking Modal State
   const [bookingMentor, setBookingMentor] = useState<MentorItem | null>(null);
+  const [profileMentor, setProfileMentor] = useState<MentorItem | null>(null);
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
   const [selectedDateIso, setSelectedDateIso] = useState<string>("");
   const [topic, setTopic] = useState("");
@@ -194,16 +204,18 @@ export function StudentCommunityView() {
     fetchMySessions();
   }, []);
 
-  const openBookingModal = (mentor: MentorItem) => {
+  const openBookingModal = (mentor: MentorItem, slotIdx = 0) => {
+    const safeIdx =
+      mentor.availableSlots && mentor.availableSlots[slotIdx] ? slotIdx : 0;
     setBookingMentor(mentor);
-    setSelectedSlotIdx(0);
+    setSelectedSlotIdx(safeIdx);
     setTopic("");
     setNotes("");
     setBookingError("");
 
-    const firstSlot = mentor.availableSlots?.[0];
-    if (firstSlot) {
-      const dates = getUpcomingDatesForDay(firstSlot.day, 4);
+    const chosenSlot = mentor.availableSlots?.[safeIdx];
+    if (chosenSlot) {
+      const dates = getUpcomingDatesForDay(chosenSlot.day, 4);
       setSelectedDateIso(dates[0]?.iso || "");
     } else {
       setSelectedDateIso("");
@@ -330,6 +342,7 @@ export function StudentCommunityView() {
       fetchMentors();
 
       setBookingMentor(null);
+      setProfileMentor(null);
       setSubTab("sessions");
       setBannerSuccess(
         `Session request sent to ${bookingMentor.name}! You'll be notified once they accept.`
@@ -524,7 +537,12 @@ export function StudentCommunityView() {
       !q ||
       (m.name || "").toLowerCase().includes(q) ||
       (m.bio || "").toLowerCase().includes(q) ||
-      (m.username || "").toLowerCase().includes(q);
+      (m.username || "").toLowerCase().includes(q) ||
+      (m.jobTitle || "").toLowerCase().includes(q) ||
+      (m.company || "").toLowerCase().includes(q) ||
+      (m.education || "").toLowerCase().includes(q) ||
+      (m.professionalExperience || "").toLowerCase().includes(q) ||
+      (m.expertise || []).some((e) => e.toLowerCase().includes(q));
 
     const matchesDay =
       selectedDay === "All" ||
@@ -547,6 +565,15 @@ export function StudentCommunityView() {
 
   return (
     <div className="space-y-6 pb-8 max-w-[960px] font-sans">
+      {profileMentor ? (
+        <StudentMentorDetailView
+          mentor={profileMentor}
+          currentUserId={currentUserId}
+          onBack={() => setProfileMentor(null)}
+          onBookSlot={(m, slotIdx) => openBookingModal(m, slotIdx)}
+        />
+      ) : (
+        <>
       {/* Page Header & View Switcher */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#f1e4e9] pb-5">
         <div>
@@ -606,7 +633,7 @@ export function StudentCommunityView() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search mentors by name or bio..."
+                placeholder="Search by name, role, company, expertise..."
                 className="flex-1 bg-transparent text-[12px] font-semibold text-[#2a2026] placeholder:text-[#a79aa1] outline-none"
               />
             </div>
@@ -684,18 +711,47 @@ export function StudentCommunityView() {
                     key={mentor._id}
                     className="border border-[#f1e4e9] rounded-[20px] bg-white p-[20px] flex flex-col hover:shadow-[0_6px_20px_rgba(207,52,120,0.06)] hover:-translate-y-[2px] transition-all"
                   >
-                    <div className="flex gap-[14px] items-center mb-[14px]">
+                    <div className="flex gap-[14px] items-start mb-[12px]">
                       <img
                         src={avatarUrl}
                         alt={mentor.name}
-                        className="w-[54px] h-[54px] rounded-full object-cover shrink-0 border-2 border-[#fde8f1]"
+                        onClick={() => setProfileMentor(mentor)}
+                        className="w-[54px] h-[54px] rounded-full object-cover shrink-0 border-2 border-[#fde8f1] cursor-pointer hover:border-[#f14f98] transition-colors"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="text-[15px] font-black text-[#2a2026] truncate">
-                          {mentor.name}
+                        <div className="flex items-start justify-between gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setProfileMentor(mentor)}
+                            className="text-[15px] font-black text-[#2a2026] hover:text-[#cf3478] truncate text-left cursor-pointer transition-colors"
+                          >
+                            {mentor.name}
+                          </button>
+                          {mentor.linkedinUrl && (
+                            <a
+                              href={
+                                /^https?:\/\//i.test(mentor.linkedinUrl)
+                                  ? mentor.linkedinUrl
+                                  : `https://${mentor.linkedinUrl}`
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="View LinkedIn Profile"
+                              className="w-7 h-7 rounded-full bg-[#e8f3ff] text-[#0a66c2] hover:bg-[#0a66c2] hover:text-white flex items-center justify-center transition-colors shrink-0"
+                            >
+                              <Linkedin className="w-3.5 h-3.5" />
+                            </a>
+                          )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2 py-0.5 rounded-full">
+                        {(mentor.jobTitle || mentor.company) && (
+                          <div className="text-[11.5px] font-extrabold text-[#cf3478] truncate mt-0.5">
+                            {mentor.jobTitle}
+                            {mentor.jobTitle && mentor.company ? " · " : ""}
+                            {mentor.company}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2 py-0.5 rounded-full">
                             <Sparkles className="w-2.5 h-2.5" />
                             MENTOR
                           </span>
@@ -712,10 +768,35 @@ export function StudentCommunityView() {
                       </div>
                     </div>
 
-                    <div className="text-[12px] font-semibold text-[#6b5e65] leading-[1.6] mb-[14px] flex-1 line-clamp-3">
+                    {mentor.education && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#6b5e65] mb-2 truncate">
+                        <GraduationCap className="w-3.5 h-3.5 text-[#f14f98] shrink-0" />
+                        <span className="truncate">{mentor.education}</span>
+                      </div>
+                    )}
+
+                    <div className="text-[12px] font-semibold text-[#6b5e65] leading-[1.6] mb-[12px] flex-1 line-clamp-3">
                       {mentor.bio ||
                         "Verified GOC Mentor available to guide students on academics, scholarships, and career growth."}
                     </div>
+
+                    {mentor.expertise && mentor.expertise.length > 0 && (
+                      <div className="flex flex-wrap gap-[5px] mb-[12px]">
+                        {mentor.expertise.slice(0, 4).map((skill) => (
+                          <span
+                            key={skill}
+                            className="bg-[#fde8f1]/70 text-[#cf3478] text-[9.5px] font-extrabold px-[8px] py-[2.5px] rounded-full"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                        {mentor.expertise.length > 4 && (
+                          <span className="text-[9.5px] font-bold text-[#8b7e85] px-1 py-0.5">
+                            +{mentor.expertise.length - 4}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Available Time Slots */}
                     <div className="mb-[12px] pt-[10px] border-t border-[#f9f0f5] space-y-1.5">
@@ -776,13 +857,20 @@ export function StudentCommunityView() {
                       </span>
                     </div>
 
-                    {/* Book Session Button */}
-                    <div className="mt-auto">
+                    {/* Card Footer Buttons */}
+                    <div className="mt-auto flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProfileMentor(mentor)}
+                        className="px-3.5 py-[10px] rounded-full text-[11.5px] font-extrabold border border-[#f1e4e9] text-[#2a2026] hover:border-[#f14f98] hover:text-[#cf3478] transition-colors cursor-pointer shrink-0"
+                      >
+                        View Profile
+                      </button>
                       <button
                         type="button"
                         disabled={!canBook}
                         onClick={() => openBookingModal(mentor)}
-                        className={`w-full py-[10px] rounded-full text-[12px] font-extrabold transition-colors flex items-center justify-center gap-1.5 ${
+                        className={`flex-1 py-[10px] rounded-full text-[12px] font-extrabold transition-colors flex items-center justify-center gap-1.5 ${
                           canBook
                             ? "bg-[#f14f98] text-white hover:bg-[#cf3478] cursor-pointer shadow-xs"
                             : "bg-gray-100 text-gray-400 cursor-not-allowed"
@@ -791,12 +879,12 @@ export function StudentCommunityView() {
                         <Calendar className="w-[14px] h-[14px]" />
                         <span>
                           {isPaused
-                            ? "Bookings Paused"
+                            ? "Paused"
                             : isAtStudentLimit
-                              ? "Student Capacity Full"
+                              ? "Capacity Full"
                               : slots.length > 0
-                                ? "Book 1:1 Session"
-                                : "No Available Slots"}
+                                ? "Book Session"
+                                : "No Slots"}
                         </span>
                       </button>
                     </div>
@@ -853,12 +941,49 @@ export function StudentCommunityView() {
                         <img
                           src={mentorAvatar}
                           alt={session.mentor?.name || "Mentor"}
-                          className="w-11 h-11 rounded-full object-cover border border-[#fde8f1] shrink-0"
+                          onClick={() => {
+                            const full = mentors.find(
+                              (m) => m._id === session.mentor?._id
+                            );
+                            if (full) {
+                              setProfileMentor(full);
+                            } else if (session.mentor?._id) {
+                              setProfileMentor({
+                                _id: session.mentor._id,
+                                name: session.mentor.name,
+                                username: session.mentor.username,
+                                avatar: session.mentor.avatar,
+                                bio: session.mentor.bio,
+                                timezone: session.mentor.timezone,
+                              });
+                            }
+                          }}
+                          className="w-11 h-11 rounded-full object-cover border border-[#fde8f1] shrink-0 cursor-pointer hover:border-[#f14f98] transition-colors"
                         />
                         <div className="min-w-0">
-                          <div className="text-[14.5px] font-black text-[#2a2026] truncate">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const full = mentors.find(
+                                (m) => m._id === session.mentor?._id
+                              );
+                              if (full) {
+                                setProfileMentor(full);
+                              } else if (session.mentor?._id) {
+                                setProfileMentor({
+                                  _id: session.mentor._id,
+                                  name: session.mentor.name,
+                                  username: session.mentor.username,
+                                  avatar: session.mentor.avatar,
+                                  bio: session.mentor.bio,
+                                  timezone: session.mentor.timezone,
+                                });
+                              }
+                            }}
+                            className="text-[14.5px] font-black text-[#2a2026] hover:text-[#cf3478] truncate block text-left cursor-pointer transition-colors"
+                          >
                             {session.mentor?.name || "Mentor"}
-                          </div>
+                          </button>
                           <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] font-bold text-[#cf3478] mt-0.5">
                             <span className="inline-flex items-center gap-1">
                               <Calendar className="w-3.5 h-3.5" />
@@ -980,6 +1105,8 @@ export function StudentCommunityView() {
             </div>
           )}
         </div>
+      )}
+        </>
       )}
 
       {/* Book 1:1 Session Modal */}
