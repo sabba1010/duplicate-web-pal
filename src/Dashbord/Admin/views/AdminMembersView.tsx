@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, MoreHorizontal, UserCheck, UserX, Shield, Sparkles, CreditCard, Users, CheckCircle2 } from "lucide-react";
+import { Search, Filter, MoreHorizontal, UserCheck, UserX, Shield, Sparkles, CreditCard, Users, CheckCircle2, Clock } from "lucide-react";
 import { API_BASE } from "../../../lib/api";
 
 export function AdminMembersView() {
@@ -59,24 +59,58 @@ export function AdminMembersView() {
     }
   };
 
-  // Helper to determine active plan for a user
+  // Helper to determine active plan and exact remaining days for a user (strictly enforces currentPeriodEnd > now)
   const getUserPlanInfo = (member: any) => {
-    if (member.role === "admin") return { plan: "admin", label: "Admin", isPaid: false };
-    if (member.role === "mentor") return { plan: "mentor", label: "Mentor", isPaid: false };
+    if (member.role === "admin") {
+      return { plan: "admin", label: "Admin", isPaid: false, isExpired: false, daysLeft: null as number | null, remainingLabel: "", expiredAgoLabel: "" };
+    }
+    if (member.role === "mentor") {
+      return { plan: "mentor", label: "Mentor", isPaid: false, isExpired: false, daysLeft: null as number | null, remainingLabel: "", expiredAgoLabel: "" };
+    }
 
-    const isSubscribed =
-      member.subscriptionStatus === "active" ||
-      member.subscriptionStatus === "trialing" ||
-      (member.currentPeriodEnd && new Date(member.currentPeriodEnd) > new Date());
+    const nowMs = Date.now();
+    const periodEndMs = member.currentPeriodEnd
+      ? new Date(member.currentPeriodEnd).getTime()
+      : NaN;
+    const hasValidFutureEnd = Number.isFinite(periodEndMs) && periodEndMs > nowMs;
+    const hasValidStatus = ["active", "trialing", "canceled"].includes(
+      member.subscriptionStatus || ""
+    );
+
+    const isSubscribed = hasValidStatus && hasValidFutureEnd;
 
     if (!isSubscribed) {
-      return { plan: "free", label: "Free Member", isPaid: false };
+      const isExpired =
+        member.subscriptionStatus === "expired" ||
+        (Number.isFinite(periodEndMs) && periodEndMs <= nowMs);
+      let expiredAgoLabel = "";
+      if (isExpired && Number.isFinite(periodEndMs) && periodEndMs <= nowMs) {
+        const daysAgo = Math.floor((nowMs - periodEndMs) / (1000 * 60 * 60 * 24));
+        expiredAgoLabel = daysAgo <= 0 ? "Expired today" : `${daysAgo} ${daysAgo === 1 ? "day" : "days"} ago`;
+      }
+      return {
+        plan: "free",
+        label: isExpired ? "Expired Pass" : "Free Member",
+        isPaid: false,
+        isExpired,
+        daysLeft: 0,
+        remainingLabel: "",
+        expiredAgoLabel,
+      };
     }
 
+    const diffMs = periodEndMs - nowMs;
+    const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    const hoursLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
+    const remainingLabel =
+      diffMs < 1000 * 60 * 60 * 24
+        ? `${hoursLeft} ${hoursLeft === 1 ? "hr" : "hrs"} left`
+        : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+
     if (member.subscriptionPlan === "yearly") {
-      return { plan: "yearly", label: "Yearly Pass ($12)", isPaid: true };
+      return { plan: "yearly", label: "Yearly Pass ($12)", isPaid: true, isExpired: false, daysLeft, remainingLabel, expiredAgoLabel: "" };
     }
-    return { plan: "monthly", label: "Monthly Pass ($8)", isPaid: true };
+    return { plan: "monthly", label: "Monthly Pass ($8)", isPaid: true, isExpired: false, daysLeft, remainingLabel, expiredAgoLabel: "" };
   };
 
   // Metrics
@@ -240,10 +274,24 @@ export function AdminMembersView() {
                           </span>
                         ) : planInfo.plan === "yearly" ? (
                           <div>
-                            <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 shadow-2xs inline-flex items-center gap-1.5">
-                              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                              Yearly Pass ($12/yr)
-                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-200 shadow-2xs inline-flex items-center gap-1.5">
+                                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                                Yearly Pass ($12/yr)
+                              </span>
+                              {planInfo.remainingLabel && (
+                                <span
+                                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                                    (planInfo.daysLeft ?? 999) <= 7
+                                      ? "bg-amber-50 text-amber-700 border-amber-200"
+                                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  }`}
+                                >
+                                  <Clock className="w-2.5 h-2.5" />
+                                  {planInfo.remainingLabel}
+                                </span>
+                              )}
+                            </div>
                             {member.currentPeriodEnd && (
                               <div className="text-[10px] text-gray-400 font-semibold mt-1">
                                 Valid until {new Date(member.currentPeriodEnd).toLocaleDateString()}
@@ -252,13 +300,45 @@ export function AdminMembersView() {
                           </div>
                         ) : planInfo.plan === "monthly" ? (
                           <div>
-                            <span className="text-[11px] font-black text-pink-700 bg-pink-50 px-3 py-1 rounded-full border border-pink-200 shadow-2xs inline-flex items-center gap-1.5">
-                              <CreditCard className="w-3.5 h-3.5 text-pink-600" />
-                              Monthly Pass ($8/mo)
-                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] font-black text-pink-700 bg-pink-50 px-3 py-1 rounded-full border border-pink-200 shadow-2xs inline-flex items-center gap-1.5">
+                                <CreditCard className="w-3.5 h-3.5 text-pink-600" />
+                                Monthly Pass ($8/mo)
+                              </span>
+                              {planInfo.remainingLabel && (
+                                <span
+                                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                                    (planInfo.daysLeft ?? 999) <= 7
+                                      ? "bg-amber-50 text-amber-700 border-amber-200"
+                                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  }`}
+                                >
+                                  <Clock className="w-2.5 h-2.5" />
+                                  {planInfo.remainingLabel}
+                                </span>
+                              )}
+                            </div>
                             {member.currentPeriodEnd && (
                               <div className="text-[10px] text-gray-400 font-semibold mt-1">
                                 Valid until {new Date(member.currentPeriodEnd).toLocaleDateString()}
+                              </div>
+                            )}
+                          </div>
+                        ) : planInfo.isExpired ? (
+                          <div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200 inline-block">
+                                Expired Pass
+                              </span>
+                              {planInfo.expiredAgoLabel && (
+                                <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                                  0 days left ({planInfo.expiredAgoLabel})
+                                </span>
+                              )}
+                            </div>
+                            {member.currentPeriodEnd && (
+                              <div className="text-[10px] text-amber-600/90 font-semibold mt-1">
+                                Expired {new Date(member.currentPeriodEnd).toLocaleDateString()}
                               </div>
                             )}
                           </div>

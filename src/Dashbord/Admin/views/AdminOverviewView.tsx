@@ -640,21 +640,58 @@ export function AdminOverviewView() {
                         <div className="font-bold text-[15px] text-[#111827] mb-0.5">{member.name}</div>
                         <div className="text-[12px] text-gray-500 font-medium flex items-center gap-2 flex-wrap">
                           <span className="capitalize">{member.role}</span> &middot; {member.school || "No school specified"}
-                          {member.role === "student" && (
-                            (member.subscriptionStatus === "active" || member.subscriptionStatus === "trialing" || (member.currentPeriodEnd && new Date(member.currentPeriodEnd) > new Date())) ? (
-                              <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shadow-2xs ${
-                                member.subscriptionPlan === "yearly"
-                                  ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                  : "bg-pink-50 text-pink-700 border-pink-200"
-                              }`}>
-                                {member.subscriptionPlan === "yearly" ? "⭐ Yearly Pass ($12/yr)" : "📅 Monthly Pass ($8/mo)"}
-                              </span>
-                            ) : (
+                          {member.role === "student" && (() => {
+                            const nowMs = Date.now();
+                            const periodEndMs = member.currentPeriodEnd ? new Date(member.currentPeriodEnd).getTime() : NaN;
+                            const isActivePass =
+                              ["active", "trialing", "canceled"].includes(member.subscriptionStatus || "") &&
+                              Number.isFinite(periodEndMs) &&
+                              periodEndMs > nowMs;
+                            const isExpiredPass =
+                              !isActivePass &&
+                              (member.subscriptionStatus === "expired" ||
+                                (Number.isFinite(periodEndMs) && periodEndMs <= nowMs));
+
+                            if (isActivePass) {
+                              const diffMs = periodEndMs - nowMs;
+                              const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+                              const hoursLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
+                              const remainingText =
+                                diffMs < 1000 * 60 * 60 * 24
+                                  ? `${hoursLeft}h left`
+                                  : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+                              return (
+                                <>
+                                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shadow-2xs ${
+                                    member.subscriptionPlan === "yearly"
+                                      ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                      : "bg-pink-50 text-pink-700 border-pink-200"
+                                  }`}>
+                                    {member.subscriptionPlan === "yearly" ? "⭐ Yearly Pass ($12/yr)" : "📅 Monthly Pass ($8/mo)"}
+                                  </span>
+                                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                                    daysLeft <= 7
+                                      ? "bg-amber-50 text-amber-700 border-amber-200"
+                                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  }`}>
+                                    {remainingText}
+                                  </span>
+                                </>
+                              );
+                            }
+                            if (isExpiredPass) {
+                              return (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                                  Expired Pass · 0 days left
+                                </span>
+                              );
+                            }
+                            return (
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-400 border border-gray-200">
                                 Free Member
                               </span>
-                            )
-                          )}
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>

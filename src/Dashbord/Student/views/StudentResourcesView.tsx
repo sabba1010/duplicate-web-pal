@@ -57,6 +57,8 @@ interface SubscriptionInfo {
   cancelAtPeriodEnd: boolean;
   stripeCustomerId: string;
   role: string;
+  isExpired?: boolean;
+  daysRemaining?: number;
 }
 
 interface PricingInfo {
@@ -306,6 +308,23 @@ export function StudentResourcesView() {
             Get full, unlimited access to curated scholarships, internships, fellowship opportunities, and downloadable PDF guides.
           </p>
         </div>
+
+        {(subscription?.isExpired || subscription?.subscriptionStatus === "expired") && (
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-2xl text-xs font-bold flex items-center gap-2.5 max-w-xl mx-auto">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Your previous pass expired
+              {subscription.currentPeriodEnd
+                ? ` on ${new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}`
+                : ""}
+              . Renew a Monthly (1 month) or Yearly (1 year) Pass below to regain full access.
+            </span>
+          </div>
+        )}
 
         {actionMessage && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-2xl text-xs font-bold flex items-center gap-2 max-w-md mx-auto">
@@ -611,13 +630,18 @@ export function StudentResourcesView() {
                 </div>
                 {subscription.currentPeriodEnd && (
                   <div className="flex justify-between font-medium text-[#8b7e85]">
-                    <span>Billing Period End:</span>
-                    <span className="font-bold">
+                    <span>{subscription.cancelAtPeriodEnd ? "Pass Expires On:" : "Valid Until:"}</span>
+                    <span className="font-bold text-[#2a2026]">
                       {new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
                         year: "numeric",
                       })}
+                      {typeof subscription.daysRemaining === "number" && subscription.daysRemaining > 0 && (
+                        <span className="text-[#f14f98] ml-1.5">
+                          ({subscription.daysRemaining} {subscription.daysRemaining === 1 ? "day" : "days"} left)
+                        </span>
+                      )}
                     </span>
                   </div>
                 )}
@@ -684,8 +708,15 @@ export function StudentResourcesView() {
                 </p>
                 {subscription.currentPeriodEnd && (
                   <p className="text-[10px] text-[#8b7e85] font-bold">
-                    {subscription.cancelAtPeriodEnd ? "Ends " : "Renews "}
-                    {new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                    {subscription.cancelAtPeriodEnd ? "Ends " : "Valid until "}
+                    {new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                    {typeof subscription.daysRemaining === "number" && subscription.daysRemaining > 0
+                      ? ` · ${subscription.daysRemaining}d left`
+                      : ""}
                   </p>
                 )}
               </div>
