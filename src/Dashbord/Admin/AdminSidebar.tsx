@@ -10,12 +10,13 @@ import {
   Settings,
   MessageSquare,
   BookOpen,
+  GraduationCap,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { API_BASE } from "../../lib/api";
 
-export type AdminTabType = "Overview" | "Live Chat" | "Members" | "Opportunities" | "Submissions" | "Extension" | "Analytics" | "Resources" | "Support" | "Settings";
+export type AdminTabType = "Overview" | "Live Chat" | "Members" | "Mentors" | "Opportunities" | "Submissions" | "Extension" | "Analytics" | "Resources" | "Support" | "Settings";
 
 interface AdminSidebarProps {
   activeTab: AdminTabType;
@@ -24,6 +25,7 @@ interface AdminSidebarProps {
 
 export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
   const [memberCount, setMemberCount] = useState<string>("...");
+  const [mentorCount, setMentorCount] = useState<string>("...");
   const [opportunityCount, setOpportunityCount] = useState<string>("...");
   const [submissionCount, setSubmissionCount] = useState<string>("...");
   const [pendingReportCount, setPendingReportCount] = useState<string>("0");
@@ -38,9 +40,14 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
         const data = await res.json();
         if (res.ok) {
           setMemberCount(data.count.toString());
+          const mentorsTotal = (data.users || []).filter(
+            (u: any) => u.role === "mentor"
+          ).length;
+          setMentorCount(mentorsTotal.toString());
         }
       } catch (err) {
         setMemberCount("0");
+        setMentorCount("0");
       }
     };
     
@@ -96,6 +103,7 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
     { id: "Overview",     label: "Overview",       icon: Shield },
     { id: "Live Chat",    label: "Live Chat",      icon: MessageSquare, badge: pendingReportCount !== "0" ? pendingReportCount : undefined },
     { id: "Members",      label: "Members",        icon: Users,      badge: memberCount },
+    { id: "Mentors",      label: "Mentors",        icon: GraduationCap, badge: mentorCount },
     { id: "Opportunities",label: "Opportunities",  icon: FileText,   badge: opportunityCount },
     { id: "Submissions",  label: "Submissions",    icon: Inbox,      badge: submissionCount },
     { id: "Resources",    label: "Resources",      icon: BookOpen },

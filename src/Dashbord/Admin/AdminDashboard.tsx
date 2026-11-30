@@ -12,6 +12,7 @@ import { AdminSubmissionsView } from "./views/AdminSubmissionsView";
 import { AdminSystemSettingsView } from "./views/AdminSystemSettingsView";
 import { AdminResourcesView } from "./views/AdminResourcesView";
 import { AdminLiveChatView } from "./views/AdminLiveChatView";
+import { AdminMentorsView } from "./views/AdminMentorsView";
 
 export function AdminDashboard() {
   const [activeTab, setActiveTabState] = useState<AdminTabType>(() => {
@@ -31,6 +32,7 @@ export function AdminDashboard() {
       case "Overview":     return <AdminOverviewView />;
       case "Live Chat":    return <AdminLiveChatView />;
       case "Members":      return <AdminMembersView />;
+      case "Mentors":      return <AdminMentorsView />;
       case "Opportunities":return <AdminOpportunitiesView />;
       case "Submissions":  return <AdminSubmissionsView />;
       case "Extension":    return <AdminExtensionView />;
