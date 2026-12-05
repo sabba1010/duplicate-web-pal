@@ -6,6 +6,7 @@ import {
   Award,
   Star,
   Calendar,
+
   ExternalLink,
   ArrowRight,
   Loader2,
@@ -109,8 +110,8 @@ export function MentorOverviewView({
         const avg =
           rated.length > 0
             ? Number(
-                (rated.reduce((sum, s) => sum + (s.rating || 0), 0) / rated.length).toFixed(1)
-              )
+              (rated.reduce((sum, s) => sum + (s.rating || 0), 0) / rated.length).toFixed(1)
+            )
             : null;
         setStats({
           pendingRequests,
@@ -338,9 +339,8 @@ export function MentorOverviewView({
             <div
               key={card.label}
               onClick={card.onClick}
-              className={`${card.bg} border ${card.border} rounded-[20px] p-4 flex flex-col justify-between gap-3 transition-all ${
-                card.onClick ? "cursor-pointer hover:-translate-y-0.5 hover:shadow-sm" : ""
-              }`}
+              className={`${card.bg} border ${card.border} rounded-[20px] p-4 flex flex-col justify-between gap-3 transition-all ${card.onClick ? "cursor-pointer hover:-translate-y-0.5 hover:shadow-sm" : ""
+                }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-extrabold text-[#6b5e65] leading-tight">
@@ -551,10 +551,10 @@ export function MentorOverviewView({
                       )}`;
                     const ratedDate = s.ratedAt
                       ? new Date(s.ratedAt).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
                       : "";
                     return (
                       <div
@@ -583,11 +583,10 @@ export function MentorOverviewView({
                             {[1, 2, 3, 4, 5].map((n) => (
                               <Star
                                 key={n}
-                                className={`w-3.5 h-3.5 ${
-                                  (s.rating || 0) >= n
+                                className={`w-3.5 h-3.5 ${(s.rating || 0) >= n
                                     ? "text-amber-400 fill-amber-400"
                                     : "text-gray-200"
-                                }`}
+                                  }`}
                               />
                             ))}
                           </div>
