@@ -15,6 +15,9 @@ import {
   Ban,
   CheckCircle2,
   Star,
+  Sparkles,
+  Unlink,
+  Link2,
 } from "lucide-react";
 import { API_BASE } from "../../lib/api";
 import {
@@ -137,6 +140,129 @@ export function MentorSessionsView({
   const [cancelReason, setCancelReason] = useState("");
   const [submittingCancel, setSubmittingCancel] = useState(false);
 
+  // Google Meet OAuth state
+  const [googleMeet, setGoogleMeet] = useState<{
+    configured: boolean;
+    connected: boolean;
+    email: string;
+    redirectUri?: string;
+  }>({
+    configured: true,
+    connected: false,
+    email: "",
+  });
+  const [googleActionLoading, setGoogleActionLoading] = useState(false);
+  const [generatingMeetId, setGeneratingMeetId] = useState<string | null>(null);
+
+  const fetchGoogleMeetStatus = async () => {
+    const token = localStorage.getItem("goc_token");
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/google-meet/status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setGoogleMeet({
+          configured: Boolean(data.configured),
+          connected: Boolean(data.connected),
+          email: data.email || "",
+          redirectUri: data.redirectUri || "",
+        });
+      }
+    } catch {
+      // Non-blocking
+    }
+  };
+
+  const handleConnectGoogleMeet = async () => {
+    const token = localStorage.getItem("goc_token");
+    if (!token) return;
+    setGoogleActionLoading(true);
+    setError("");
+    try {
+      const returnTo = `${window.location.origin}${window.location.pathname}`;
+      const res = await fetch(
+        `${API_BASE}/api/google-meet/auth-url?returnTo=${encodeURIComponent(returnTo)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        throw new Error(data.message || "Could not start Google Meet authorization");
+      }
+      window.location.href = data.url;
+    } catch (err: any) {
+      setError(err.message || "Failed to connect Google Meet.");
+      setGoogleActionLoading(false);
+    }
+  };
+
+  const handleDisconnectGoogleMeet = async () => {
+    const token = localStorage.getItem("goc_token");
+    if (!token) return;
+    setGoogleActionLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`${API_BASE}/api/google-meet/disconnect`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to disconnect Google Meet");
+      }
+      setGoogleMeet((prev) => ({ ...prev, connected: false, email: "" }));
+      setSuccess("Google Meet disconnected.");
+      setTimeout(() => setSuccess(""), 4000);
+    } catch (err: any) {
+      setError(err.message || "Failed to disconnect Google Meet.");
+    } finally {
+      setGoogleActionLoading(false);
+    }
+  };
+
+  const handleGenerateGoogleMeetLink = async (sessionId: string) => {
+    const token = localStorage.getItem("goc_token");
+    if (!token) return;
+    if (!googleMeet.connected) {
+      await handleConnectGoogleMeet();
+      return;
+    }
+
+    setGeneratingMeetId(sessionId);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/google-meet/sessions/${sessionId}/create-link`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.needsReconnect) {
+          setGoogleMeet((prev) => ({ ...prev, connected: false }));
+        }
+        throw new Error(data.message || "Could not generate Google Meet link");
+      }
+
+      if (data.meetingLink) {
+        setDraftLinks((prev) => ({ ...prev, [sessionId]: data.meetingLink }));
+      }
+      await fetchSessions();
+      setSuccess("Live Google Meet link generated and attached to this session!");
+      setTimeout(() => setSuccess(""), 4500);
+    } catch (err: any) {
+      setError(err.message || "Failed to generate Google Meet link.");
+    } finally {
+      setGeneratingMeetId(null);
+    }
+  };
+
   const fetchSessions = async () => {
     const token = localStorage.getItem("goc_token");
     if (!token) {
@@ -178,6 +304,35 @@ export function MentorSessionsView({
 
   useEffect(() => {
     fetchSessions();
+    fetchGoogleMeetStatus();
+
+    const params = new URLSearchParams(window.location.search);
+    const gmeetResult = params.get("gmeet");
+    if (gmeetResult === "connected") {
+      setSuccess(
+        "Google Meet connected! Accepting a session now auto-generates a Google Meet link, or click 'Generate Meet' on any session."
+      );
+      setTimeout(() => setSuccess(""), 6000);
+      params.delete("gmeet");
+      params.delete("reason");
+      const cleanQuery = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}`
+      );
+    } else if (gmeetResult === "error") {
+      const reason = params.get("reason") || "authorization_failed";
+      setError(`Google Meet connection failed (${reason}). Please try again.`);
+      params.delete("gmeet");
+      params.delete("reason");
+      const cleanQuery = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}`
+      );
+    }
   }, []);
 
   const handleUpdateStatus = async (
@@ -211,7 +366,11 @@ export function MentorSessionsView({
       await fetchSessions();
       setSuccess(
         status === "Accepted"
-          ? "Session accepted! The student has been notified and it was added to their calendar."
+          ? data.googleMeetAutoGenerated
+            ? "Session accepted! A live Google Meet link was automatically created and shared with the student."
+            : data.googleMeetWarning
+              ? `Session accepted! (Google Meet auto-link note: ${data.googleMeetWarning})`
+              : "Session accepted! The student has been notified and it was added to their calendar."
           : status === "Completed"
             ? "Session marked as Completed! The student can now rate this session."
             : "Session declined and the slot is free again."
@@ -423,6 +582,80 @@ export function MentorSessionsView({
             </div>
           </div>
         </div>
+
+        {/* Google Meet Integration Bar */}
+        {hasToken && googleMeet.configured && (
+          <div
+            className={`rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              googleMeet.connected
+                ? "bg-emerald-50/70 border-emerald-200"
+                : "bg-white border-[#f1e4e9]"
+            }`}
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  googleMeet.connected
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-[#fde8f1] text-[#f14f98]"
+                }`}
+              >
+                <Video className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[13px] font-black text-[#2a2026]">
+                    Google Meet Auto-Links
+                  </span>
+                  {googleMeet.connected ? (
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
+                      Connected
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 border border-gray-200">
+                      Not Connected
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11.5px] font-semibold text-[#6b5e65] mt-0.5">
+                  {googleMeet.connected
+                    ? `Connected as ${googleMeet.email || "Google Account"}. Accepting a request automatically creates a Google Meet link & calendar invite.`
+                    : "Connect your Google account to automatically generate live Google Meet links and sync reschedules/cancellations."}
+                </p>
+              </div>
+            </div>
+
+            {googleMeet.connected ? (
+              <button
+                type="button"
+                disabled={googleActionLoading}
+                onClick={handleDisconnectGoogleMeet}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11.5px] font-extrabold transition-colors cursor-pointer shrink-0 self-start sm:self-center disabled:opacity-50"
+              >
+                {googleActionLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Unlink className="w-3.5 h-3.5" />
+                )}
+                <span>Disconnect</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={googleActionLoading}
+                onClick={handleConnectGoogleMeet}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#2a2026] hover:bg-[#1a1317] text-white text-[12px] font-extrabold transition-colors cursor-pointer shrink-0 self-start sm:self-center disabled:opacity-50"
+              >
+                {googleActionLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5" />
+                )}
+                <span>Connect Google Meet</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Filter Pills */}
@@ -609,9 +842,30 @@ export function MentorSessionsView({
                   <div className="space-y-3 pt-1">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-extrabold text-[#2a2026] mb-1">
-                          Meeting Link (Zoom / Google Meet — optional)
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label className="block text-[11px] font-extrabold text-[#2a2026]">
+                            Meeting Link (Google Meet / Zoom)
+                          </label>
+                          {googleMeet.configured && (
+                            <button
+                              type="button"
+                              disabled={generatingMeetId === session._id || googleActionLoading}
+                              onClick={() => handleGenerateGoogleMeetLink(session._id)}
+                              className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 rounded-full transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {generatingMeetId === session._id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3 h-3" />
+                              )}
+                              <span>
+                                {googleMeet.connected
+                                  ? "Generate Meet Link"
+                                  : "Connect & Generate Meet"}
+                              </span>
+                            </button>
+                          )}
+                        </div>
                         <div className="relative">
                           <Video className="w-3.5 h-3.5 text-[#f14f98] absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
@@ -623,7 +877,11 @@ export function MentorSessionsView({
                                 [session._id]: e.target.value,
                               }))
                             }
-                            placeholder="https://meet.google.com/..."
+                            placeholder={
+                              googleMeet.connected
+                                ? "Auto-generated on Accept or paste a link..."
+                                : "https://meet.google.com/..."
+                            }
                             className="w-full text-[12px] font-semibold text-[#2a2026] bg-[#fff7fa] border border-[#f1e4e9] rounded-xl pl-8 pr-3 py-2 outline-none focus:border-[#f14f98]"
                           />
                         </div>

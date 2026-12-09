@@ -104,6 +104,27 @@ export function MentorDashboard() {
   const [capacityUsage, setCapacityUsage] = useState<CapacityUsage | null>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab") as MentorTabType | null;
+    const gmeetParam = params.get("gmeet");
+    if (
+      gmeetParam ||
+      tabParam === "Overview" ||
+      tabParam === "Profile" ||
+      tabParam === "Availability" ||
+      tabParam === "Requests" ||
+      tabParam === "Preview"
+    ) {
+      const targetTab: MentorTabType =
+        tabParam &&
+        ["Overview", "Profile", "Availability", "Requests", "Preview"].includes(tabParam)
+          ? tabParam
+          : "Requests";
+      setActiveTabState(targetTab);
+      localStorage.setItem("goc_mentor_tab", targetTab);
+      return;
+    }
+
     const saved = localStorage.getItem("goc_mentor_tab") as MentorTabType | null;
     if (
       saved === "Overview" ||
