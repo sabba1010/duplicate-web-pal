@@ -114,7 +114,7 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
   ] as const;
 
   return (
-    <aside className="xl:sticky xl:top-6 flex flex-col justify-between overflow-y-auto z-20 h-full font-sans">
+    <aside className="flex flex-col justify-between lg:max-h-[calc(100vh-3rem)] overflow-y-auto z-20 font-sans pr-1">
       <div>
         {/* Logo */}
         <Link to="/" className="flex flex-col items-start mb-8 px-4 cursor-pointer group">

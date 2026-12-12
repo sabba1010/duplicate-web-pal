@@ -3,6 +3,7 @@ import { Users, FileText, Activity, AlertTriangle, Bell, LogOut, Search, Externa
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LabelList } from "recharts";
 import { motion, AnimatePresence } from "framer-motion";
 import { API_BASE } from "../../../lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 
 const containerVars = {
   hidden: { opacity: 0 },
@@ -82,6 +83,12 @@ export function AdminOverviewView() {
   const [activeTab, setActiveTab] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [membersPage, setMembersPage] = useState(1);
+  const [membersPageSize, setMembersPageSize] = useState(8);
+
+  useEffect(() => {
+    setMembersPage(1);
+  }, [activeTab, searchQuery, membersPageSize]);
 
   // Growth percentages (mocked/calculated based on registry dates or fixed)
   const growth = {
@@ -210,7 +217,7 @@ export function AdminOverviewView() {
 
   // Filter members list based on tab and search
   const filteredUsers = users.filter(user => {
-    const matchesSearch = 
+    const matchesSearch =
       user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (user.school && user.school.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -246,7 +253,7 @@ export function AdminOverviewView() {
   };
 
   return (
-    <motion.div 
+    <motion.div
       className="space-y-6 pb-8 font-sans"
       variants={containerVars}
       initial="hidden"
@@ -266,7 +273,7 @@ export function AdminOverviewView() {
           <button className="text-gray-400 hover:text-[#4f46e5] hover:bg-[#eef2ff] transition-all duration-300 p-2.5 rounded-full">
             <Bell className="w-5 h-5" />
           </button>
-          <motion.div 
+          <motion.div
             whileHover={{ scale: 1.05 }}
             className="w-10 h-10 rounded-full border-2 border-[#4f46e5] flex items-center justify-center text-[#4f46e5] font-bold text-sm bg-white shadow-[0_0_15px_rgba(79,70,229,0.2)] cursor-pointer"
           >
@@ -384,14 +391,14 @@ export function AdminOverviewView() {
                 </div>
                 <div className="w-full md:w-2/3 space-y-2">
                   <div className="w-full h-3 rounded-full bg-gray-100 flex overflow-hidden">
-                    <div 
-                      style={{ width: `${Math.round(((subscriptionStats.monthlyRevenue) / (subscriptionStats.totalRevenue || 1)) * 100)}%` }} 
-                      className="bg-pink-500 h-full transition-all duration-500" 
+                    <div
+                      style={{ width: `${Math.round(((subscriptionStats.monthlyRevenue) / (subscriptionStats.totalRevenue || 1)) * 100)}%` }}
+                      className="bg-pink-500 h-full transition-all duration-500"
                       title="Monthly Plan"
                     />
-                    <div 
-                      style={{ width: `${Math.round(((subscriptionStats.yearlyRevenue) / (subscriptionStats.totalRevenue || 1)) * 100)}%` }} 
-                      className="bg-indigo-600 h-full transition-all duration-500" 
+                    <div
+                      style={{ width: `${Math.round(((subscriptionStats.yearlyRevenue) / (subscriptionStats.totalRevenue || 1)) * 100)}%` }}
+                      className="bg-indigo-600 h-full transition-all duration-500"
                       title="Yearly Plan"
                     />
                   </div>
@@ -506,7 +513,7 @@ export function AdminOverviewView() {
                   {submissions.length} item{submissions.length !== 1 ? "s" : ""}
                 </span>
               </div>
-              
+
               <div className="flex-1 overflow-y-auto pr-2 space-y-4">
                 {submissions.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full text-center text-gray-400">
@@ -515,8 +522,8 @@ export function AdminOverviewView() {
                   </div>
                 ) : (
                   submissions.map((sub, i) => (
-                    <motion.div 
-                      key={sub.id} 
+                    <motion.div
+                      key={sub.id}
                       whileHover={{ x: 4 }}
                       className={`flex justify-between items-center group ${i !== submissions.length - 1 ? "pb-4 border-b border-gray-50" : ""}`}
                     >
@@ -558,7 +565,7 @@ export function AdminOverviewView() {
                   <ExternalLink className="w-4 h-4" />
                 </button>
               </div>
-              
+
               <div className="flex-1 w-full min-h-0 pt-4">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={getSubmissionsChartData()} margin={{ top: 20, right: 0, left: 0, bottom: 0 }}>
@@ -568,16 +575,16 @@ export function AdminOverviewView() {
                         <stop offset="100%" stopColor="#818cf8" stopOpacity={0.6} />
                       </linearGradient>
                     </defs>
-                    <XAxis 
-                      dataKey="name" 
-                      axisLine={false} 
-                      tickLine={false} 
-                      tick={{ fontSize: 11, fill: '#9ca3af', fontWeight: 'bold' }} 
-                      dy={10} 
+                    <XAxis
+                      dataKey="name"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#9ca3af', fontWeight: 'bold' }}
+                      dy={10}
                     />
-                    <Tooltip 
-                      cursor={{ fill: '#f3f4f6', opacity: 0.5, radius: 8 }} 
-                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)', fontWeight: 'bold' }} 
+                    <Tooltip
+                      cursor={{ fill: '#f3f4f6', opacity: 0.5, radius: 8 }}
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)', fontWeight: 'bold' }}
                     />
                     <Bar dataKey="value" fill="url(#colorValue)" radius={[8, 8, 8, 8]} barSize={40}>
                       <LabelList dataKey="value" position="top" fill="#4b5563" fontSize={11} fontWeight="black" dy={-8} />
@@ -593,11 +600,11 @@ export function AdminOverviewView() {
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
               <h2 className="text-xl font-black text-[#111827] tracking-tight">All members</h2>
               <div className="relative group">
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search members by name/school..." 
+                  placeholder="Search members by name/school..."
                   className="w-full md:w-[280px] pl-5 pr-10 py-2.5 rounded-full border border-gray-200 text-sm focus:outline-none focus:border-[#4f46e5] focus:ring-4 focus:ring-indigo-500/10 transition-all duration-300 placeholder:text-gray-400 bg-gray-50/50 hover:bg-white"
                 />
                 <Search className="w-4 h-4 text-gray-400 group-focus-within:text-[#4f46e5] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none transition-colors" />
@@ -607,14 +614,13 @@ export function AdminOverviewView() {
             {/* Tabs */}
             <div className="flex items-center gap-2.5 mb-6 overflow-x-auto pb-2 scrollbar-hide">
               {["All", "Students", "Mentors"].map(tab => (
-                <button 
+                <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className={`px-5 py-2 rounded-full text-[13px] font-bold transition-all duration-300 shrink-0 ${
-                    activeTab === tab 
-                      ? "bg-[#4f46e5] text-white shadow-md shadow-indigo-500/30" 
+                  className={`px-5 py-2 rounded-full text-[13px] font-bold transition-all duration-300 shrink-0 ${activeTab === tab
+                      ? "bg-[#4f46e5] text-white shadow-md shadow-indigo-500/30"
                       : "bg-white border border-gray-200 text-gray-500 hover:bg-gray-50 hover:border-gray-300"
-                  }`}
+                    }`}
                 >
                   {tab}
                 </button>
@@ -626,104 +632,112 @@ export function AdminOverviewView() {
               {filteredUsers.length === 0 ? (
                 <p className="text-center text-gray-400 py-6 text-[13px] font-bold">No members found</p>
               ) : (
-                filteredUsers.map((member) => (
-                  <motion.div 
-                    key={member._id} 
-                    whileHover={{ scale: 1.01 }}
-                    className="flex items-center justify-between p-4 rounded-[18px] border border-gray-100 bg-white hover:bg-[#fafafa] hover:border-gray-200 hover:shadow-sm transition-all duration-300 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-gray-50 to-gray-100 text-gray-400 flex items-center justify-center shrink-0 border border-gray-100 shadow-inner">
-                        <Users className="w-5 h-5 text-[#4f46e5]" />
-                      </div>
-                      <div>
-                        <div className="font-bold text-[15px] text-[#111827] mb-0.5">{member.name}</div>
-                        <div className="text-[12px] text-gray-500 font-medium flex items-center gap-2 flex-wrap">
-                          <span className="capitalize">{member.role}</span> &middot; {member.school || "No school specified"}
-                          {member.role === "student" && (() => {
-                            const nowMs = Date.now();
-                            const periodEndMs = member.currentPeriodEnd ? new Date(member.currentPeriodEnd).getTime() : NaN;
-                            const isActivePass =
-                              ["active", "trialing", "canceled"].includes(member.subscriptionStatus || "") &&
-                              Number.isFinite(periodEndMs) &&
-                              periodEndMs > nowMs;
-                            const isExpiredPass =
-                              !isActivePass &&
-                              (member.subscriptionStatus === "expired" ||
-                                (Number.isFinite(periodEndMs) && periodEndMs <= nowMs));
+                  paginateList(filteredUsers, membersPage, membersPageSize).pageItems.map((member) => (
+                    <motion.div
+                      key={member._id}
+                      whileHover={{ scale: 1.01 }}
+                      className="flex items-center justify-between p-4 rounded-[18px] border border-gray-100 bg-white hover:bg-[#fafafa] hover:border-gray-200 hover:shadow-sm transition-all duration-300 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-gray-50 to-gray-100 text-gray-400 flex items-center justify-center shrink-0 border border-gray-100 shadow-inner">
+                          <Users className="w-5 h-5 text-[#4f46e5]" />
+                        </div>
+                        <div>
+                          <div className="font-bold text-[15px] text-[#111827] mb-0.5">{member.name}</div>
+                          <div className="text-[12px] text-gray-500 font-medium flex items-center gap-2 flex-wrap">
+                            <span className="capitalize">{member.role}</span> &middot; {member.school || "No school specified"}
+                            {member.role === "student" && (() => {
+                              const nowMs = Date.now();
+                              const periodEndMs = member.currentPeriodEnd ? new Date(member.currentPeriodEnd).getTime() : NaN;
+                              const isActivePass =
+                                ["active", "trialing", "canceled"].includes(member.subscriptionStatus || "") &&
+                                Number.isFinite(periodEndMs) &&
+                                periodEndMs > nowMs;
+                              const isExpiredPass =
+                                !isActivePass &&
+                                (member.subscriptionStatus === "expired" ||
+                                  (Number.isFinite(periodEndMs) && periodEndMs <= nowMs));
 
-                            if (isActivePass) {
-                              const diffMs = periodEndMs - nowMs;
-                              const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-                              const hoursLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
-                              const remainingText =
-                                diffMs < 1000 * 60 * 60 * 24
-                                  ? `${hoursLeft}h left`
-                                  : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
-                              return (
-                                <>
-                                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shadow-2xs ${
-                                    member.subscriptionPlan === "yearly"
-                                      ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                      : "bg-pink-50 text-pink-700 border-pink-200"
-                                  }`}>
-                                    {member.subscriptionPlan === "yearly" ? "⭐ Yearly Pass ($12/yr)" : "📅 Monthly Pass ($8/mo)"}
+                              if (isActivePass) {
+                                const diffMs = periodEndMs - nowMs;
+                                const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+                                const hoursLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
+                                const remainingText =
+                                  diffMs < 1000 * 60 * 60 * 24
+                                    ? `${hoursLeft}h left`
+                                    : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+                                return (
+                                  <>
+                                    <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shadow-2xs ${member.subscriptionPlan === "yearly"
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                        : "bg-pink-50 text-pink-700 border-pink-200"
+                                      }`}>
+                                      {member.subscriptionPlan === "yearly" ? "⭐ Yearly Pass ($12/yr)" : "📅 Monthly Pass ($8/mo)"}
+                                    </span>
+                                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${daysLeft <= 7
+                                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      }`}>
+                                      {remainingText}
+                                    </span>
+                                  </>
+                                );
+                              }
+                              if (isExpiredPass) {
+                                return (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                                    Expired Pass · 0 days left
                                   </span>
-                                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
-                                    daysLeft <= 7
-                                      ? "bg-amber-50 text-amber-700 border-amber-200"
-                                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  }`}>
-                                    {remainingText}
-                                  </span>
-                                </>
-                              );
-                            }
-                            if (isExpiredPass) {
+                                );
+                              }
                               return (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                                  Expired Pass · 0 days left
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-400 border border-gray-200">
+                                  Free Member
                                 </span>
                               );
-                            }
-                            return (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-400 border border-gray-200">
-                                Free Member
-                              </span>
-                            );
-                          })()}
+                            })()}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-5">
-                      <button 
-                        onClick={() => handleToggleStatus(member._id, member.status)}
-                        disabled={updatingId === member._id}
-                        className={`px-4 py-2 rounded-full border border-gray-200 text-[13px] font-bold transition-all duration-300 cursor-pointer ${
-                          member.status === "Suspended"
-                            ? "bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100"
-                            : "hover:bg-red-50 hover:text-red-600 hover:border-red-200"
-                        }`}
-                      >
-                        {updatingId === member._id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : member.status === "Suspended" ? (
-                          "Activate"
-                        ) : (
-                          "Suspend"
-                        )}
-                      </button>
-                      <div className="flex items-center gap-2 w-[85px] justify-end">
-                        <div className={`w-2 h-2 rounded-full ${member.status === "Active" ? "bg-[#10b981]" : "bg-red-500"}`}></div>
-                        <span className={`text-[11px] font-black tracking-wider ${member.status === "Active" ? "text-[#10b981]" : "text-red-500"}`}>
-                          {member.status.toUpperCase()}
-                        </span>
+                      <div className="flex items-center gap-5">
+                        <button
+                          onClick={() => handleToggleStatus(member._id, member.status)}
+                          disabled={updatingId === member._id}
+                          className={`px-4 py-2 rounded-full border border-gray-200 text-[13px] font-bold transition-all duration-300 cursor-pointer ${member.status === "Suspended"
+                              ? "bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100"
+                              : "hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                            }`}
+                        >
+                          {updatingId === member._id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : member.status === "Suspended" ? (
+                            "Activate"
+                          ) : (
+                            "Suspend"
+                          )}
+                        </button>
+                        <div className="flex items-center gap-2 w-[85px] justify-end">
+                          <div className={`w-2 h-2 rounded-full ${member.status === "Active" ? "bg-[#10b981]" : "bg-red-500"}`}></div>
+                          <span className={`text-[11px] font-black tracking-wider ${member.status === "Active" ? "text-[#10b981]" : "text-red-500"}`}>
+                            {member.status.toUpperCase()}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </motion.div>
-                ))
-              )}
+                    </motion.div>
+                  ))
+                )}
             </div>
+            <PaginationBar
+              totalItems={filteredUsers.length}
+              currentPage={membersPage}
+              pageSize={membersPageSize}
+              onPageChange={setMembersPage}
+              onPageSizeChange={setMembersPageSize}
+              pageSizeOptions={[6, 8, 15, 30]}
+              itemLabel="members"
+              accent="indigo"
+              className="mt-4 rounded-2xl border border-gray-100"
+            />
           </motion.div>
         </>
       )}

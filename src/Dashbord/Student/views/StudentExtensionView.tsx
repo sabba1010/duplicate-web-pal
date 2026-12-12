@@ -24,6 +24,7 @@ import {
   Send,
 } from "lucide-react";
 import { API_BASE } from "../../../lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 
 interface ExtensionUser {
   id: string;
@@ -116,6 +117,12 @@ export function StudentExtensionView() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deletingAll, setDeletingAll] = useState(false);
   const [sendingReminder, setSendingReminder] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [typeFilter, searchQuery, pageSize]);
 
   // Share by email modal
   const [showShareModal, setShowShareModal] = useState(false);
@@ -906,7 +913,7 @@ export function StudentExtensionView() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {opportunities.map((opp) => {
+                  {paginateList(opportunities, currentPage, pageSize).pageItems.map((opp) => {
                     const oppId = opp.id || `${opp.title}-${opp.sourceUrl}`;
                     const isSelected = Boolean(opp.id && selectedIds.includes(opp.id));
                     const displayDate =
@@ -1052,6 +1059,17 @@ export function StudentExtensionView() {
                       </div>
                     );
                   })}
+                  <PaginationBar
+                    totalItems={opportunities.length}
+                    currentPage={currentPage}
+                    pageSize={pageSize}
+                    onPageChange={setCurrentPage}
+                    onPageSizeChange={setPageSize}
+                    pageSizeOptions={[6, 8, 15, 30]}
+                    itemLabel="opportunities"
+                    accent="pink"
+                    className="rounded-2xl border border-pink-100 bg-white"
+                  />
                 </div>
               )}
             </div>

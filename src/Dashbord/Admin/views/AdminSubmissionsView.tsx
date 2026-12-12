@@ -1,21 +1,22 @@
 import { useState, useEffect } from "react";
-import { 
-  Eye, 
-  X, 
-  CheckCircle2, 
-  Clock, 
-  XCircle, 
-  Search, 
-  ExternalLink, 
-  User, 
-  GraduationCap, 
-  Building2, 
-  Calendar, 
+import {
+  Eye,
+  X,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  Search,
+  ExternalLink,
+  User,
+  GraduationCap,
+  Building2,
+  Calendar,
   FileText,
   Filter
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { API_BASE } from "../../../lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 
 type SubmissionStatus = "Pending" | "Approved" | "Rejected";
 
@@ -24,7 +25,13 @@ export function AdminSubmissionsView() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
-  
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, pageSize]);
+
   // Modal state
   const [selectedSubmission, setSelectedSubmission] = useState<any>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -114,7 +121,7 @@ export function AdminSubmissionsView() {
             Review student applications, verify credentials, and manage approval status.
           </p>
         </div>
-        
+
         <div className="flex items-center gap-3">
           <div className="relative w-full md:w-64">
             <input
@@ -135,11 +142,10 @@ export function AdminSubmissionsView() {
           <button
             key={status}
             onClick={() => setStatusFilter(status)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all border ${
-              statusFilter === status
+            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all border ${statusFilter === status
                 ? "bg-[#4f46e5] text-white border-[#4f46e5] shadow-sm"
                 : "bg-white text-[#6b7280] border-[#e5e7eb] hover:border-[#4f46e5]"
-            }`}
+              }`}
           >
             {status === "All" && `All Submissions (${submissions.length})`}
             {status === "Pending" && `Pending (${submissions.filter(s => (s.status || "Pending") === "Pending").length})`}
@@ -172,71 +178,83 @@ export function AdminSubmissionsView() {
                   <td colSpan={5} className="py-10 text-center text-[#6b7280] font-bold">No submissions found matching filter.</td>
                 </tr>
               ) : (
-                filteredSubmissions.map((sub) => (
-                  <tr key={sub.id} className="hover:bg-[#f9fafb] transition-colors group">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-[#eef2ff] border border-[#e0e7ff] text-[#4f46e5] flex items-center justify-center font-extrabold text-xs shrink-0 uppercase">
-                          {sub.user?.name ? sub.user.name[0] : "S"}
+                  paginateList(filteredSubmissions, currentPage, pageSize).pageItems.map((sub) => (
+                    <tr key={sub.id} className="hover:bg-[#f9fafb] transition-colors group">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-[#eef2ff] border border-[#e0e7ff] text-[#4f46e5] flex items-center justify-center font-extrabold text-xs shrink-0 uppercase">
+                            {sub.user?.name ? sub.user.name[0] : "S"}
+                          </div>
+                          <div>
+                            <div className="font-bold text-[#111827]">{sub.user?.name}</div>
+                            <div className="text-[11px] text-[#6b7280] font-medium">{sub.user?.email}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="font-bold text-[#111827]">{sub.user?.name}</div>
-                          <div className="text-[11px] text-[#6b7280] font-medium">{sub.user?.email}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="font-bold text-[#111827]">{sub.opportunity?.title}</div>
+                        <div className="text-[11px] text-[#6b7280] font-medium">
+                          {sub.opportunity?.category} {sub.opportunity?.organization ? `· ${sub.opportunity.organization}` : ""}
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="font-bold text-[#111827]">{sub.opportunity?.title}</div>
-                      <div className="text-[11px] text-[#6b7280] font-medium">
-                        {sub.opportunity?.category} {sub.opportunity?.organization ? `· ${sub.opportunity.organization}` : ""}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      {sub.status === "Approved" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="h-3 w-3" /> Approved
-                        </span>
-                      ) : sub.status === "Rejected" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-rose-50 text-rose-700 border border-rose-200">
-                          <XCircle className="h-3 w-3" /> Rejected
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-200">
-                          <Clock className="h-3 w-3" /> Pending
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-[#6b7280] font-medium">
-                      {new Date(sub.appliedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => setSelectedSubmission(sub)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-extrabold text-[#4f46e5] bg-[#eef2ff] hover:bg-[#e0e7ff] rounded-xl transition-colors cursor-pointer"
-                      >
-                        <Eye className="h-3.5 w-3.5" /> View Details
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
+                      </td>
+                      <td className="px-6 py-4">
+                        {sub.status === "Approved" ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="h-3 w-3" /> Approved
+                          </span>
+                        ) : sub.status === "Rejected" ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-rose-50 text-rose-700 border border-rose-200">
+                            <XCircle className="h-3 w-3" /> Rejected
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-200">
+                            <Clock className="h-3 w-3" /> Pending
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-[#6b7280] font-medium">
+                        {new Date(sub.appliedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <button
+                          onClick={() => setSelectedSubmission(sub)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-extrabold text-[#4f46e5] bg-[#eef2ff] hover:bg-[#e0e7ff] rounded-xl transition-colors cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> View Details
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
             </tbody>
           </table>
         </div>
+        {!loading && (
+          <PaginationBar
+            totalItems={filteredSubmissions.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[8, 10, 20, 50]}
+            itemLabel="submissions"
+            accent="indigo"
+          />
+        )}
       </div>
 
       {/* ── DETAILED REVIEW MODAL ── */}
       <AnimatePresence>
         {selectedSubmission && (
           <>
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedSubmission(null)}
               className="fixed inset-0 z-40 bg-[#111827]/50 backdrop-blur-sm"
             />
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -257,14 +275,14 @@ export function AdminSubmissionsView() {
                   </div>
                   <h3 className="text-[20px] font-black text-[#111827] mt-1">Review Submission</h3>
                 </div>
-                <button 
+                <button
                   onClick={() => setSelectedSubmission(null)}
                   className="p-2 text-[#6b7280] hover:bg-[#f3f4f6] rounded-full transition-colors cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              
+
               {/* Modal Body: 4 Sections */}
               <div className="p-6 space-y-6">
 
@@ -380,11 +398,10 @@ export function AdminSubmissionsView() {
                     <button
                       onClick={() => handleUpdateStatus("Approved")}
                       disabled={updatingStatus}
-                      className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        selectedSubmission.status === "Approved"
+                      className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${selectedSubmission.status === "Approved"
                           ? "bg-emerald-500 text-white shadow-md ring-2 ring-emerald-300"
                           : "bg-emerald-600/30 text-emerald-300 hover:bg-emerald-600 hover:text-white border border-emerald-500/40"
-                      }`}
+                        }`}
                     >
                       <CheckCircle2 className="h-4 w-4" /> Approve
                     </button>
@@ -392,11 +409,10 @@ export function AdminSubmissionsView() {
                     <button
                       onClick={() => handleUpdateStatus("Rejected")}
                       disabled={updatingStatus}
-                      className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        selectedSubmission.status === "Rejected"
+                      className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${selectedSubmission.status === "Rejected"
                           ? "bg-rose-500 text-white shadow-md ring-2 ring-rose-300"
                           : "bg-rose-600/30 text-rose-300 hover:bg-rose-600 hover:text-white border border-rose-500/40"
-                      }`}
+                        }`}
                     >
                       <XCircle className="h-4 w-4" /> Reject
                     </button>
@@ -404,11 +420,10 @@ export function AdminSubmissionsView() {
                     <button
                       onClick={() => handleUpdateStatus("Pending")}
                       disabled={updatingStatus}
-                      className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        selectedSubmission.status === "Pending"
+                      className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${selectedSubmission.status === "Pending"
                           ? "bg-amber-500 text-white shadow-md ring-2 ring-amber-300"
                           : "bg-amber-600/30 text-amber-300 hover:bg-amber-600 hover:text-white border border-amber-500/40"
-                      }`}
+                        }`}
                     >
                       <Clock className="h-4 w-4" /> Mark as Pending
                     </button>
@@ -416,10 +431,10 @@ export function AdminSubmissionsView() {
                 </div>
 
               </div>
-              
+
               {/* Modal Footer */}
               <div className="p-5 border-t border-[#e5e7eb] bg-[#f9fafb] flex items-center justify-end rounded-b-[24px]">
-                <button 
+                <button
                   onClick={() => setSelectedSubmission(null)}
                   className="px-6 py-2.5 text-xs font-black text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 >

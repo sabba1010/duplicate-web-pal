@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, MoreHorizontal, UserCheck, UserX, Shield, Sparkles, CreditCard, Users, CheckCircle2, Clock } from "lucide-react";
+import { Search, Filter, MoreHorizontal, UserCheck, UserX, Shield, Sparkles, CreditCard, Users, CheckCircle2, Clock, ChevronLeft, ChevronRight } from "lucide-react";
 import { API_BASE } from "../../../lib/api";
 
 export function AdminMembersView() {
@@ -8,6 +8,8 @@ export function AdminMembersView() {
   const [members, setMembers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const fetchMembers = async () => {
     try {
@@ -133,6 +135,29 @@ export function AdminMembersView() {
     return matchesSearch && matchesPlan;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const paginatedMembers = filtered.slice(startIdx, startIdx + pageSize);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedPlanFilter, pageSize]);
+
+  const getPageNumbers = (): (number | "...")[] => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | "...")[] = [1];
+    if (safePage > 3) pages.push("...");
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (safePage < totalPages - 2) pages.push("...");
+    pages.push(totalPages);
+    return pages;
+  };
+
   return (
     <div className="space-y-6 pb-8">
       {/* Page Header */}
@@ -232,7 +257,7 @@ export function AdminMembersView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f3f4f6]">
-                {filtered.map((member) => {
+                {paginatedMembers.map((member) => {
                   const planInfo = getUserPlanInfo(member);
 
                   return (
@@ -401,6 +426,78 @@ export function AdminMembersView() {
                 )}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination Bar */}
+        {!loading && filtered.length > 0 && (
+          <div className="px-6 py-3.5 border-t border-[#f3f4f6] bg-[#f9fafb]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 text-[12px] font-semibold text-[#6b7280]">
+              <span>
+                Showing{" "}
+                <strong className="text-[#111827]">{startIdx + 1}</strong>–
+                <strong className="text-[#111827]">
+                  {Math.min(startIdx + pageSize, filtered.length)}
+                </strong>{" "}
+                of <strong className="text-[#111827]">{filtered.length}</strong> members
+              </span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="rounded-lg border border-[#e5e7eb] bg-white px-2 py-1 text-[11.5px] font-bold text-[#374151] outline-none focus:border-[#4f46e5] cursor-pointer"
+              >
+                <option value={8}>8 / page</option>
+                <option value={10}>10 / page</option>
+                <option value={20}>20 / page</option>
+                <option value={50}>50 / page</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e5e7eb] bg-white text-[12px] font-bold text-[#4b5563] hover:border-[#4f46e5] hover:text-[#4f46e5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+
+              {getPageNumbers().map((p, idx) =>
+                p === "..." ? (
+                  <span
+                    key={`dots-${idx}`}
+                    className="px-2 text-[12px] font-bold text-[#9ca3af] select-none"
+                  >
+                    ...
+                  </span>
+                ) : (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setCurrentPage(p)}
+                    className={`min-w-[32px] h-[32px] px-2 rounded-lg text-[12px] font-extrabold border transition-colors cursor-pointer ${
+                      safePage === p
+                        ? "bg-[#4f46e5] text-white border-[#4f46e5] shadow-xs"
+                        : "bg-white text-[#4b5563] border-[#e5e7eb] hover:border-[#4f46e5] hover:text-[#4f46e5]"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e5e7eb] bg-white text-[12px] font-bold text-[#4b5563] hover:border-[#4f46e5] hover:text-[#4f46e5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </div>

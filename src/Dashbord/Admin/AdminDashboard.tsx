@@ -48,10 +48,10 @@ export function AdminDashboard() {
   return (
     <div className="min-h-screen font-sans antialiased bg-[#f8f9fa]">
       <div className="max-w-[1600px] w-full mx-auto py-6 px-4 sm:px-6">
-        <div className="grid grid-cols-1 xl:grid-cols-[220px_1fr] gap-8 items-start min-h-[calc(100vh-3rem)]">
+        <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-8 items-start min-h-[calc(100vh-3rem)]">
 
-          {/* LEFT SIDEBAR */}
-          <div className="h-full">
+          {/* LEFT SIDEBAR (Sticky) */}
+          <div className="lg:sticky lg:top-6 self-start">
             <AdminSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
           </div>
 

@@ -3,6 +3,7 @@ import { Search, Filter, ExternalLink, Calendar, Trash2, Check, Share2, X, Copy 
 import { motion, AnimatePresence } from "framer-motion";
 import { API_BASE } from "../../../lib/api";
 import { AddToCalendarButtons } from "../../../components/ui/AddToCalendarButtons";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 
 export function StudentSavedView() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -11,6 +12,22 @@ export function StudentSavedView() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareLink, setShareLink] = useState("");
   const [copied, setCopied] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, pageSize]);
+
+  const filteredSaved = savedOpportunities.filter((item) => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return true;
+    return (
+      (item.title || "").toLowerCase().includes(q) ||
+      (item.organization || "").toLowerCase().includes(q) ||
+      (item.category || "").toLowerCase().includes(q)
+    );
+  });
 
   const fetchUser = async () => {
     try {
@@ -78,7 +95,7 @@ export function StudentSavedView() {
             <h2 className="text-xl font-bold text-slate-900">Saved Opportunities</h2>
             <p className="text-sm text-slate-500 mt-1">Manage and track your saved scholarships and internships.</p>
           </div>
-          
+
           <div className="flex items-center gap-3">
             <div className="relative w-full md:w-64">
               <input
@@ -111,62 +128,75 @@ export function StudentSavedView() {
           <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr><td colSpan={5} className="py-10 text-center text-slate-500 font-bold">Loading...</td></tr>
-            ) : savedOpportunities.length === 0 ? (
-              <tr><td colSpan={5} className="py-10 text-center text-slate-500 font-bold">No saved opportunities yet.</td></tr>
-            ) : savedOpportunities.map((item) => (
-              <tr key={item._id} className="hover:bg-slate-50 transition-colors group">
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-3 max-w-[300px]">
-                    <img src={item.image || "https://images.unsplash.com/photo-1517048676732-d65bc937f952?auto=format&fit=crop&q=80&w=300"} alt="" className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0" />
-                    <div className="truncate">
-                      <div className="font-bold text-slate-900 truncate">{item.title}</div>
-                      <div className="text-xs text-slate-500 truncate">{item.organization || item.category}</div>
-                    </div>
+            ): filteredSaved.length === 0 ? (
+            <tr><td colSpan={5} className="py-10 text-center text-slate-500 font-bold">No saved opportunities yet.</td></tr>
+            ) : paginateList(filteredSaved, currentPage, pageSize).pageItems.map((item) => (
+            <tr key={item._id} className="hover:bg-slate-50 transition-colors group">
+              <td className="px-6 py-4">
+                <div className="flex items-center gap-3 max-w-[300px]">
+                  <img src={item.image || "https://images.unsplash.com/photo-1517048676732-d65bc937f952?auto=format&fit=crop&q=80&w=300"} alt="" className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0" />
+                  <div className="truncate">
+                    <div className="font-bold text-slate-900 truncate">{item.title}</div>
+                    <div className="text-xs text-slate-500 truncate">{item.organization || item.category}</div>
                   </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-slate-600">
-                  <span className="font-medium">{item.deadline}</span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide uppercase ${getStatusColor("Saved")}`}>
-                    Saved
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-slate-600">
-                  <AddToCalendarButtons opportunity={{ id: item._id, title: item.title, deadline: item.deadline, category: item.category, organization: item.organization, description: item.description }} />
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right">
-                  <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button 
-                      onClick={() => handleShareClick(item._id)}
-                      className="p-1.5 text-slate-400 hover:text-[#e04f96] rounded bg-white border border-slate-200 shadow-sm transition-colors"
-                      title="Share link"
-                    >
-                      <Share2 className="h-4 w-4" />
-                    </button>
-                    <button onClick={() => handleUnsave(item._id)} className="p-1.5 text-slate-400 hover:text-rose-600 rounded bg-white border border-slate-200 shadow-sm transition-colors" title="Remove">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
+                </div>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap text-slate-600">
+                <span className="font-medium">{item.deadline}</span>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap">
+                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide uppercase ${getStatusColor("Saved")}`}>
+                  Saved
+                </span>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap text-slate-600">
+                <AddToCalendarButtons opportunity={{ id: item._id, title: item.title, deadline: item.deadline, category: item.category, organization: item.organization, description: item.description }} />
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap text-right">
+                <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={() => handleShareClick(item._id)}
+                    className="p-1.5 text-slate-400 hover:text-[#e04f96] rounded bg-white border border-slate-200 shadow-sm transition-colors"
+                    title="Share link"
+                  >
+                    <Share2 className="h-4 w-4" />
+                  </button>
+                  <button onClick={() => handleUnsave(item._id)} className="p-1.5 text-slate-400 hover:text-rose-600 rounded bg-white border border-slate-200 shadow-sm transition-colors" title="Remove">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </td>
+            </tr>
             ))}
           </tbody>
         </table>
       </div>
 
+      {!loading && (
+        <PaginationBar
+          totalItems={filteredSaved.length}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          pageSizeOptions={[6, 8, 15, 30]}
+          itemLabel="saved items"
+          accent="pink"
+        />
+      )}
+
       {/* Share Modal */}
       <AnimatePresence>
         {showShareModal && (
           <>
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowShareModal(false)}
               className="fixed inset-0 z-40 bg-[#111827]/40 backdrop-blur-sm"
             />
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -174,7 +204,7 @@ export function StudentSavedView() {
             >
               <div className="flex items-center justify-between p-6 border-b border-[#e5e7eb]">
                 <h3 className="text-[18px] font-black text-[#111827]">Share Opportunity</h3>
-                <button 
+                <button
                   onClick={() => setShowShareModal(false)}
                   className="p-2 text-[#6b7280] hover:bg-[#f3f4f6] rounded-full transition-colors"
                 >
@@ -186,17 +216,16 @@ export function StudentSavedView() {
                   Copy the link below to share this opportunity with your friends or network.
                 </p>
                 <div className="flex items-center gap-3">
-                  <input 
-                    type="text" 
-                    readOnly 
-                    value={shareLink} 
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareLink}
                     className="flex-1 bg-[#f9fafb] border border-[#e5e7eb] text-[#111827] text-[13px] rounded-xl px-4 py-3 outline-none focus:border-[#cf3478]"
                   />
-                  <button 
+                  <button
                     onClick={handleCopyLink}
-                    className={`flex items-center justify-center h-[46px] w-[46px] rounded-xl text-white transition-all ${
-                      copied ? "bg-[#39b86b]" : "bg-[#cf3478] hover:bg-[#b82d69]"
-                    }`}
+                    className={`flex items-center justify-center h-[46px] w-[46px] rounded-xl text-white transition-all ${copied ? "bg-[#39b86b]" : "bg-[#cf3478] hover:bg-[#b82d69]"
+                      }`}
                   >
                     {copied ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
                   </button>

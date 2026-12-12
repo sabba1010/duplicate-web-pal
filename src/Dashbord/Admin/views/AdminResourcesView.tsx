@@ -19,6 +19,7 @@ import {
   Globe,
 } from "lucide-react";
 import { API_BASE } from "../../../lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 
 const CATEGORY_OPTIONS = [
   "SCHOLARSHIPS",
@@ -86,6 +87,8 @@ export function AdminResourcesView() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(9);
 
   // Form state
   const [title, setTitle] = useState("");
@@ -557,134 +560,150 @@ export function AdminResourcesView() {
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             <AnimatePresence>
-              {resources.map((resource, idx) => (
-                <motion.div
-                  key={resource._id}
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ delay: idx * 0.04 }}
-                  className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all group flex flex-col"
-                >
-                  {/* Image */}
-                  <div className="h-[150px] bg-gradient-to-br from-[#eef2ff] to-[#f5f3ff] overflow-hidden shrink-0 relative">
-                    {resource.image ? (
-                      <img
-                        src={`${API_BASE}${resource.image}`}
-                        alt={resource.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <BookOpen className="h-10 w-10 text-[#c7d2fe]" />
-                      </div>
-                    )}
-                    {/* Resource Type Badge */}
-                    {resource.resourceType && (
-                      <span className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-[10px] font-black px-2.5 py-1 rounded-lg">
-                        {resource.resourceType}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Body */}
-                  <div className="p-4 flex flex-col flex-1">
-                    {/* Category & Location Badges */}
-                    <div className="flex items-center justify-between mb-2">
-                      <span
-                        className="text-[9px] font-black tracking-[0.1em] uppercase"
-                        style={{ color: CATEGORY_COLORS[resource.category] ?? "#8b7e85" }}
-                      >
-                        {resource.category}
-                      </span>
-                      {resource.locationType && (
-                        <span className="flex items-center gap-1 text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">
-                          <MapPin className="h-3 w-3 text-gray-400" />
-                          {resource.locationType}
-                          {resource.locationAddress ? `: ${resource.locationAddress}` : ""}
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="text-[13px] font-black text-[#111827] leading-[1.4] mb-1 line-clamp-2">
-                      {resource.title}
-                    </h3>
-                    <p className="text-[11px] text-gray-400 font-semibold line-clamp-2 mb-2">
-                      {resource.description}
-                    </p>
-
-                    {/* Deadline & PDF/Link indicators */}
-                    <div className="mt-auto space-y-1.5 pt-2">
-                      {resource.deadline && (
-                        <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-100">
-                          <Calendar className="h-3 w-3 text-amber-500 shrink-0" />
-                          Deadline: {new Date(resource.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {resource.pdfFile && (
-                          <div className="flex items-center gap-1 bg-[#eef2ff] px-2.5 py-1 rounded-lg">
-                            <FileText className="h-3 w-3 text-[#4f46e5]" />
-                            <span className="text-[10px] font-black text-[#4f46e5]">PDF</span>
+                {
+                  paginateList(resources, currentPage, pageSize).pageItems.map((resource, idx) => (
+                    <motion.div
+                      key={resource._id}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      transition={{ delay: idx * 0.04 }}
+                      className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all group flex flex-col"
+                    >
+                      {/* Image */}
+                      <div className="h-[150px] bg-gradient-to-br from-[#eef2ff] to-[#f5f3ff] overflow-hidden shrink-0 relative">
+                        {resource.image ? (
+                          <img
+                            src={`${API_BASE}${resource.image}`}
+                            alt={resource.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <BookOpen className="h-10 w-10 text-[#c7d2fe]" />
                           </div>
                         )}
-                        {resource.externalLink && (
-                          <a
-                            href={resource.externalLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg hover:bg-emerald-100 transition-colors"
-                          >
-                            <ExternalLink className="h-3 w-3 text-emerald-600" />
-                            <span className="text-[10px] font-black text-emerald-600">Link</span>
-                          </a>
+                        {/* Resource Type Badge */}
+                        {resource.resourceType && (
+                          <span className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-[10px] font-black px-2.5 py-1 rounded-lg">
+                            {resource.resourceType}
+                          </span>
                         )}
                       </div>
-                    </div>
 
-                    {/* Footer */}
-                    <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-50">
-                      <span className="text-[10px] text-gray-300 font-semibold">
-                        {new Date(resource.createdAt).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {/* View PDF */}
-                        {resource.pdfFile && (
-                          <a
-                            href={`${API_BASE}${resource.pdfFile}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 rounded-lg hover:bg-[#eef2ff] text-[#4f46e5] transition-colors"
-                            title="View PDF"
+                      {/* Body */}
+                      <div className="p-4 flex flex-col flex-1">
+                        {/* Category & Location Badges */}
+                        <div className="flex items-center justify-between mb-2">
+                          <span
+                            className="text-[9px] font-black tracking-[0.1em] uppercase"
+                            style={{ color: CATEGORY_COLORS[resource.category] ?? "#8b7e85" }}
                           >
-                            <Eye className="h-3.5 w-3.5" />
-                          </a>
-                        )}
-                        {/* Delete */}
-                        <button
-                          onClick={() => handleDelete(resource._id)}
-                          disabled={deletingId === resource._id}
-                          className="p-1.5 rounded-lg hover:bg-red-50 text-gray-300 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-50"
-                          title="Delete resource"
-                        >
-                          {deletingId === resource._id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
+                            {resource.category}
+                          </span>
+                          {resource.locationType && (
+                            <span className="flex items-center gap-1 text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">
+                              <MapPin className="h-3 w-3 text-gray-400" />
+                              {resource.locationType}
+                              {resource.locationAddress ? `: ${resource.locationAddress}` : ""}
+                            </span>
                           )}
-                        </button>
+                        </div>
+
+                        <h3 className="text-[13px] font-black text-[#111827] leading-[1.4] mb-1 line-clamp-2">
+                          {resource.title}
+                        </h3>
+                        <p className="text-[11px] text-gray-400 font-semibold line-clamp-2 mb-2">
+                          {resource.description}
+                        </p>
+
+                        {/* Deadline & PDF/Link indicators */}
+                        <div className="mt-auto space-y-1.5 pt-2">
+                          {resource.deadline && (
+                            <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-100">
+                              <Calendar className="h-3 w-3 text-amber-500 shrink-0" />
+                              Deadline: {new Date(resource.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {resource.pdfFile && (
+                              <div className="flex items-center gap-1 bg-[#eef2ff] px-2.5 py-1 rounded-lg">
+                                <FileText className="h-3 w-3 text-[#4f46e5]" />
+                                <span className="text-[10px] font-black text-[#4f46e5]">PDF</span>
+                              </div>
+                            )}
+                            {resource.externalLink && (
+                              <a
+                                href={resource.externalLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg hover:bg-emerald-100 transition-colors"
+                              >
+                                <ExternalLink className="h-3 w-3 text-emerald-600" />
+                                <span className="text-[10px] font-black text-emerald-600">Link</span>
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-50">
+                          <span className="text-[10px] text-gray-300 font-semibold">
+                            {new Date(resource.createdAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {/* View PDF */}
+                            {resource.pdfFile && (
+                              <a
+                                href={`${API_BASE}${resource.pdfFile}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 rounded-lg hover:bg-[#eef2ff] text-[#4f46e5] transition-colors"
+                                title="View PDF"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                            {/* Delete */}
+                            <button
+                              onClick={() => handleDelete(resource._id)}
+                              disabled={deletingId === resource._id}
+                              className="p-1.5 rounded-lg hover:bg-red-50 text-gray-300 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Delete resource"
+                            >
+                              {deletingId === resource._id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
+                    </motion.div>
+                  ))
+                }
             </AnimatePresence>
           </div>
+          <PaginationBar
+            totalItems={resources.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+            pageSizeOptions={[6, 9, 18, 36]}
+            itemLabel="resources"
+            accent="indigo"
+            className="mt-5 rounded-2xl border border-gray-200 bg-white"
+          />
         </div>
       )}
     </div>

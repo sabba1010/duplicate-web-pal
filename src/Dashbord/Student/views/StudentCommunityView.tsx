@@ -20,6 +20,7 @@ import {
   Star,
 } from "lucide-react";
 import { API_BASE } from "@/lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 import {
   DAYS_OF_WEEK,
   DEFAULT_MENTOR_CAPACITY,
@@ -165,6 +166,16 @@ export function StudentCommunityView() {
   const [reviewText, setReviewText] = useState<string>("");
   const [rateError, setRateError] = useState<string>("");
   const [submittingRate, setSubmittingRate] = useState<boolean>(false);
+
+  // Pagination state
+  const [mentorsPage, setMentorsPage] = useState(1);
+  const [mentorsPageSize, setMentorsPageSize] = useState(6);
+  const [sessionsPage, setSessionsPage] = useState(1);
+  const [sessionsPageSize, setSessionsPageSize] = useState(6);
+
+  useEffect(() => {
+    setMentorsPage(1);
+  }, [searchQuery, selectedDay, mentorsPageSize]);
 
   const fetchMentors = async () => {
     try {
@@ -400,8 +411,8 @@ export function StudentCommunityView() {
       const slotBookedCount = slotInfo?.count ?? 0;
       const userAlreadyBooked = Boolean(
         currentUserId &&
-          !isCurrentExactSlot &&
-          slotInfo?.studentIds?.includes(currentUserId)
+        !isCurrentExactSlot &&
+        slotInfo?.studentIds?.includes(currentUserId)
       );
       const slotFull = !isCurrentExactSlot && slotBookedCount >= slotMax;
       const slotAlreadyOpen = slotBookedCount > 0;
@@ -630,595 +641,618 @@ export function StudentCommunityView() {
         />
       ) : (
         <>
-      {/* Page Header & View Switcher */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#f1e4e9] pb-5">
-        <div>
-          <h1 className="text-[24px] font-black text-[#2a2026] tracking-tight">
-            Mentors &amp; 1:1 Sessions
-          </h1>
-          <p className="text-[13px] text-[#8b7e85] font-semibold mt-[2px]">
-            Browse verified mentors, check their available time slots, and book a mentoring session.
-          </p>
-        </div>
-
-        <div className="inline-flex bg-[#fff7fa] border border-[#f1e4e9] rounded-full p-1 self-start md:self-auto">
-          <button
-            type="button"
-            onClick={() => setSubTab("browse")}
-            className={`px-4 py-1.5 rounded-full text-[12px] font-extrabold transition-colors cursor-pointer ${
-              subTab === "browse"
-                ? "bg-[#f14f98] text-white shadow-xs"
-                : "text-[#8b7e85] hover:text-[#2a2026]"
-            }`}
-          >
-            Browse Mentors ({mentors.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("sessions")}
-            className={`px-4 py-1.5 rounded-full text-[12px] font-extrabold transition-colors cursor-pointer flex items-center gap-1.5 ${
-              subTab === "sessions"
-                ? "bg-[#f14f98] text-white shadow-xs"
-                : "text-[#8b7e85] hover:text-[#2a2026]"
-            }`}
-          >
-            <CalendarCheck className="w-3.5 h-3.5" />
-            <span>My Sessions ({sessions.length})</span>
-          </button>
-        </div>
-      </div>
-
-      {bannerSuccess && (
-        <div className="flex items-start gap-2 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12.5px] font-bold">
-          <Check className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{bannerSuccess}</span>
-        </div>
-      )}
-
-      {subTab === "browse" ? (
-        <div className="bg-white border border-[#f1e4e9] rounded-[24px] p-[22px] space-y-[18px]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-[17px] font-black text-[#2a2026]">
-              Available Mentors
-            </h2>
-
-            {/* Search Input */}
-            <div className="flex items-center gap-2 bg-[#fff7fa] border border-[#f1e4e9] rounded-full px-3.5 py-2 w-full sm:w-[270px]">
-              <Search className="w-3.5 h-3.5 text-[#f14f98] shrink-0" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name, role, company, expertise..."
-                className="flex-1 bg-transparent text-[12px] font-semibold text-[#2a2026] placeholder:text-[#a79aa1] outline-none"
-              />
+          {/* Page Header & View Switcher */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#f1e4e9] pb-5">
+            <div>
+              <h1 className="text-[24px] font-black text-[#2a2026] tracking-tight">
+                Mentors &amp; 1:1 Sessions
+              </h1>
+              <p className="text-[13px] text-[#8b7e85] font-semibold mt-[2px]">
+                Browse verified mentors, check their available time slots, and book a mentoring session.
+              </p>
             </div>
-          </div>
 
-          {/* Day Filter Chips */}
-          <div className="flex flex-wrap gap-[7px]">
-            <button
-              type="button"
-              onClick={() => setSelectedDay("All")}
-              className={`px-[15px] py-[6px] rounded-full text-[12px] font-extrabold border transition-colors cursor-pointer ${
-                selectedDay === "All"
-                  ? "bg-[#f14f98] text-white border-[#f14f98]"
-                  : "bg-white text-[#8b7e85] border-[#f1e4e9] hover:border-[#fde8f1] hover:text-[#2a2026]"
-              }`}
-            >
-              All Days
-            </button>
-            {DAYS_OF_WEEK.map((day) => (
+            <div className="inline-flex bg-[#fff7fa] border border-[#f1e4e9] rounded-full p-1 self-start md:self-auto">
               <button
-                key={day}
                 type="button"
-                onClick={() => setSelectedDay(day)}
-                className={`px-[14px] py-[6px] rounded-full text-[12px] font-extrabold border transition-colors cursor-pointer ${
-                  selectedDay === day
-                    ? "bg-[#f14f98] text-white border-[#f14f98]"
-                    : "bg-white text-[#8b7e85] border-[#f1e4e9] hover:border-[#fde8f1] hover:text-[#2a2026]"
-                }`}
+                onClick={() => setSubTab("browse")}
+                className={`px-4 py-1.5 rounded-full text-[12px] font-extrabold transition-colors cursor-pointer ${subTab === "browse"
+                    ? "bg-[#f14f98] text-white shadow-xs"
+                    : "text-[#8b7e85] hover:text-[#2a2026]"
+                  }`}
               >
-                {day.slice(0, 3)}
+                Browse Mentors ({mentors.length})
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setSubTab("sessions")}
+                className={`px-4 py-1.5 rounded-full text-[12px] font-extrabold transition-colors cursor-pointer flex items-center gap-1.5 ${subTab === "sessions"
+                    ? "bg-[#f14f98] text-white shadow-xs"
+                    : "text-[#8b7e85] hover:text-[#2a2026]"
+                  }`}
+              >
+                <CalendarCheck className="w-3.5 h-3.5" />
+                <span>My Sessions ({sessions.length})</span>
+              </button>
+            </div>
           </div>
 
-          {/* Mentors Grid */}
-          {loadingMentors ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="w-6 h-6 text-[#f14f98] animate-spin" />
-            </div>
-          ) : filteredMentors.length === 0 ? (
-            <div className="text-center py-12 bg-[#fff7fa]/50 rounded-[20px] border border-dashed border-[#fde8f1] p-6 space-y-2">
-              <User className="w-8 h-8 text-[#f14f98] mx-auto stroke-[1.5]" />
-              <h3 className="text-sm font-black text-[#2a2026]">No mentors match your filter</h3>
-              <p className="text-xs text-[#8b7e85] max-w-sm mx-auto font-medium">
-                {selectedDay !== "All"
-                  ? `No mentors have set free time slots on ${selectedDay} yet. Try "All Days".`
-                  : "Registered mentors will appear here once they join GOC."}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[16px] pt-[6px]">
-              {filteredMentors.map((mentor) => {
-                const avatarUrl =
-                  mentor.avatar ||
-                  `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
-                    mentor.name
-                  )}`;
-                const slots = mentor.availableSlots || [];
-                const cap = mentor.mentorCapacity || DEFAULT_MENTOR_CAPACITY;
-                const stats = mentor.capacityStats;
-                const activeStudents = stats?.activeStudentsCount ?? 0;
-                const alreadyGuided = Boolean(
-                  currentUserId &&
-                    (stats?.activeStudentIds || []).includes(currentUserId)
-                );
-                const isAtStudentLimit =
-                  cap.maxActiveStudents > 0 &&
-                  activeStudents >= cap.maxActiveStudents &&
-                  !alreadyGuided;
-                const isPaused = cap.acceptingBookings === false;
-                const canBook = slots.length > 0 && !isPaused && !isAtStudentLimit;
-
-                return (
-                  <div
-                    key={mentor._id}
-                    className="border border-[#f1e4e9] rounded-[20px] bg-white p-[20px] flex flex-col hover:shadow-[0_6px_20px_rgba(207,52,120,0.06)] hover:-translate-y-[2px] transition-all"
-                  >
-                    <div className="flex gap-[14px] items-start mb-[12px]">
-                      <img
-                        src={avatarUrl}
-                        alt={mentor.name}
-                        onClick={() => setProfileMentor(mentor)}
-                        className="w-[54px] h-[54px] rounded-full object-cover shrink-0 border-2 border-[#fde8f1] cursor-pointer hover:border-[#f14f98] transition-colors"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setProfileMentor(mentor)}
-                            className="text-[15px] font-black text-[#2a2026] hover:text-[#cf3478] truncate text-left cursor-pointer transition-colors"
-                          >
-                            {mentor.name}
-                          </button>
-                          {mentor.linkedinUrl && (
-                            <a
-                              href={
-                                /^https?:\/\//i.test(mentor.linkedinUrl)
-                                  ? mentor.linkedinUrl
-                                  : `https://${mentor.linkedinUrl}`
-                              }
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="View LinkedIn Profile"
-                              className="w-7 h-7 rounded-full bg-[#e8f3ff] text-[#0a66c2] hover:bg-[#0a66c2] hover:text-white flex items-center justify-center transition-colors shrink-0"
-                            >
-                              <Linkedin className="w-3.5 h-3.5" />
-                            </a>
-                          )}
-                        </div>
-                        {(mentor.jobTitle || mentor.company) && (
-                          <div className="text-[11.5px] font-extrabold text-[#cf3478] truncate mt-0.5">
-                            {mentor.jobTitle}
-                            {mentor.jobTitle && mentor.company ? " · " : ""}
-                            {mentor.company}
-                          </div>
-                        )}
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                          <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2 py-0.5 rounded-full">
-                            <Sparkles className="w-2.5 h-2.5" />
-                            MENTOR
-                          </span>
-                          {mentor.ratingStats?.average !== null &&
-                            mentor.ratingStats?.average !== undefined && (
-                              <span className="inline-flex items-center gap-0.5 text-[9.5px] font-extrabold text-amber-600 bg-yellow-50 border border-yellow-200 px-2 py-0.5 rounded-full">
-                                <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-                                {mentor.ratingStats.average} ({mentor.ratingStats.totalReviews})
-                              </span>
-                            )}
-                          {isPaused ? (
-                            <span className="text-[9.5px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                              Paused
-                            </span>
-                          ) : isAtStudentLimit ? (
-                            <span className="text-[9.5px] font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                              Full
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-
-                    {mentor.education && (
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#6b5e65] mb-2 truncate">
-                        <GraduationCap className="w-3.5 h-3.5 text-[#f14f98] shrink-0" />
-                        <span className="truncate">{mentor.education}</span>
-                      </div>
-                    )}
-
-                    <div className="text-[12px] font-semibold text-[#6b5e65] leading-[1.6] mb-[12px] flex-1 line-clamp-3">
-                      {mentor.bio ||
-                        "Verified GOC Mentor available to guide students on academics, scholarships, and career growth."}
-                    </div>
-
-                    {mentor.expertise && mentor.expertise.length > 0 && (
-                      <div className="flex flex-wrap gap-[5px] mb-[12px]">
-                        {mentor.expertise.slice(0, 4).map((skill) => (
-                          <span
-                            key={skill}
-                            className="bg-[#fde8f1]/70 text-[#cf3478] text-[9.5px] font-extrabold px-[8px] py-[2.5px] rounded-full"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                        {mentor.expertise.length > 4 && (
-                          <span className="text-[9.5px] font-bold text-[#8b7e85] px-1 py-0.5">
-                            +{mentor.expertise.length - 4}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Available Time Slots */}
-                    <div className="mb-[12px] pt-[10px] border-t border-[#f9f0f5] space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
-                        <span className="flex items-center gap-1 text-[#cf3478]">
-                          <Clock className="w-3 h-3" /> Available Slots
-                        </span>
-                        {mentor.timezone && (
-                          <span className="text-[#8b7e85] normal-case font-semibold">
-                            {mentor.timezone}
-                          </span>
-                        )}
-                      </div>
-
-                      {slots.length === 0 ? (
-                        <p className="text-[11px] font-semibold text-[#a79aa1]">
-                          Schedule not set yet
-                        </p>
-                      ) : (
-                        <div className="flex flex-wrap gap-[5px]">
-                          {slots.slice(0, 4).map((slot, idx) => (
-                            <span
-                              key={idx}
-                              className="bg-[#fff7fa] text-[#cf3478] text-[9.5px] font-bold px-[8px] py-[3px] rounded-full border border-[#fde8f1]"
-                            >
-                              {slot.day.slice(0, 3)} {formatTime12h(slot.startTime)}–
-                              {formatTime12h(slot.endTime)}
-                              {(slot.maxStudents ?? 1) > 1
-                                ? ` · ${slot.maxStudents} seats`
-                                : ""}
-                            </span>
-                          ))}
-                          {slots.length > 4 && (
-                            <span className="text-[9.5px] font-bold text-[#8b7e85] px-1.5 py-0.5">
-                              +{slots.length - 4} more
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Capacity Summary Pills */}
-                    <div className="mb-[14px] flex flex-wrap gap-1.5 text-[9.5px] font-bold text-[#8b7e85]">
-                      <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
-                        {cap.maxSessionsPerDay > 0
-                          ? `Max ${cap.maxSessionsPerDay}/day`
-                          : "Unlimited/day"}
-                      </span>
-                      <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
-                        {cap.maxSessionsPerWeek > 0
-                          ? `${stats?.thisWeekSessions ?? 0}/${cap.maxSessionsPerWeek} this wk`
-                          : "Unlimited/wk"}
-                      </span>
-                      <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
-                        {cap.maxActiveStudents > 0
-                          ? `${activeStudents}/${cap.maxActiveStudents} students`
-                          : `${activeStudents} students`}
-                      </span>
-                    </div>
-
-                    {/* Card Footer Buttons */}
-                    <div className="mt-auto flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setProfileMentor(mentor)}
-                        className="px-3.5 py-[10px] rounded-full text-[11.5px] font-extrabold border border-[#f1e4e9] text-[#2a2026] hover:border-[#f14f98] hover:text-[#cf3478] transition-colors cursor-pointer shrink-0"
-                      >
-                        View Profile
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canBook}
-                        onClick={() => openBookingModal(mentor)}
-                        className={`flex-1 py-[10px] rounded-full text-[12px] font-extrabold transition-colors flex items-center justify-center gap-1.5 ${
-                          canBook
-                            ? "bg-[#f14f98] text-white hover:bg-[#cf3478] cursor-pointer shadow-xs"
-                            : "bg-gray-100 text-gray-400 cursor-not-allowed"
-                        }`}
-                      >
-                        <Calendar className="w-[14px] h-[14px]" />
-                        <span>
-                          {isPaused
-                            ? "Paused"
-                            : isAtStudentLimit
-                              ? "Capacity Full"
-                              : slots.length > 0
-                                ? "Book Session"
-                                : "No Slots"}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+          {bannerSuccess && (
+            <div className="flex items-start gap-2 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12.5px] font-bold">
+              <Check className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{bannerSuccess}</span>
             </div>
           )}
-        </div>
-      ) : (
-        /* My Booked Sessions View */
-        <div className="bg-white border border-[#f1e4e9] rounded-[24px] p-[22px] space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[17px] font-black text-[#2a2026]">
-              My Mentoring Sessions
-            </h2>
-            <button
-              type="button"
-              onClick={() => setSubTab("browse")}
-              className="text-[12px] font-extrabold text-[#f14f98] hover:underline cursor-pointer"
-            >
-              + Book another session
-            </button>
-          </div>
 
-          {loadingSessions ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="w-6 h-6 text-[#f14f98] animate-spin" />
-            </div>
-          ) : sessions.length === 0 ? (
-            <div className="text-center py-12 bg-[#fff7fa]/50 rounded-[20px] border border-dashed border-[#fde8f1] p-6 space-y-2">
-              <CalendarCheck className="w-8 h-8 text-[#f14f98] mx-auto stroke-[1.5]" />
-              <h3 className="text-sm font-black text-[#2a2026]">No sessions booked yet</h3>
-              <p className="text-xs text-[#8b7e85] max-w-sm mx-auto font-medium">
-                Browse mentors, pick one of their available time slots, and book your first 1:1 session!
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {sessions.map((session) => {
-                const mentorAvatar =
-                  session.mentor?.avatar ||
-                  `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
-                    session.mentor?.name || "Mentor"
-                  )}`;
+          {subTab === "browse" ? (
+            <div className="bg-white border border-[#f1e4e9] rounded-[24px] p-[22px] space-y-[18px]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-[17px] font-black text-[#2a2026]">
+                  Available Mentors
+                </h2>
 
-                return (
-                  <div
-                    key={session._id}
-                    className="border border-[#f1e4e9] rounded-[20px] p-4 sm:p-5 bg-white space-y-3"
+                {/* Search Input */}
+                <div className="flex items-center gap-2 bg-[#fff7fa] border border-[#f1e4e9] rounded-full px-3.5 py-2 w-full sm:w-[270px]">
+                  <Search className="w-3.5 h-3.5 text-[#f14f98] shrink-0" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search by name, role, company, expertise..."
+                    className="flex-1 bg-transparent text-[12px] font-semibold text-[#2a2026] placeholder:text-[#a79aa1] outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Day Filter Chips */}
+              <div className="flex flex-wrap gap-[7px]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDay("All")}
+                  className={`px-[15px] py-[6px] rounded-full text-[12px] font-extrabold border transition-colors cursor-pointer ${selectedDay === "All"
+                      ? "bg-[#f14f98] text-white border-[#f14f98]"
+                      : "bg-white text-[#8b7e85] border-[#f1e4e9] hover:border-[#fde8f1] hover:text-[#2a2026]"
+                    }`}
+                >
+                  All Days
+                </button>
+                {DAYS_OF_WEEK.map((day) => (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => setSelectedDay(day)}
+                    className={`px-[14px] py-[6px] rounded-full text-[12px] font-extrabold border transition-colors cursor-pointer ${selectedDay === day
+                        ? "bg-[#f14f98] text-white border-[#f14f98]"
+                        : "bg-white text-[#8b7e85] border-[#f1e4e9] hover:border-[#fde8f1] hover:text-[#2a2026]"
+                      }`}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={mentorAvatar}
-                          alt={session.mentor?.name || "Mentor"}
-                          onClick={() => {
-                            const full = mentors.find(
-                              (m) => m._id === session.mentor?._id
-                            );
-                            if (full) {
-                              setProfileMentor(full);
-                            } else if (session.mentor?._id) {
-                              setProfileMentor({
-                                _id: session.mentor._id,
-                                name: session.mentor.name,
-                                username: session.mentor.username,
-                                avatar: session.mentor.avatar,
-                                bio: session.mentor.bio,
-                                timezone: session.mentor.timezone,
-                              });
-                            }
-                          }}
-                          className="w-11 h-11 rounded-full object-cover border border-[#fde8f1] shrink-0 cursor-pointer hover:border-[#f14f98] transition-colors"
-                        />
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const full = mentors.find(
-                                (m) => m._id === session.mentor?._id
-                              );
-                              if (full) {
-                                setProfileMentor(full);
-                              } else if (session.mentor?._id) {
-                                setProfileMentor({
-                                  _id: session.mentor._id,
-                                  name: session.mentor.name,
-                                  username: session.mentor.username,
-                                  avatar: session.mentor.avatar,
-                                  bio: session.mentor.bio,
-                                  timezone: session.mentor.timezone,
-                                });
-                              }
-                            }}
-                            className="text-[14.5px] font-black text-[#2a2026] hover:text-[#cf3478] truncate block text-left cursor-pointer transition-colors"
-                          >
-                            {session.mentor?.name || "Mentor"}
-                          </button>
-                          <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] font-bold text-[#cf3478] mt-0.5">
-                            <span className="inline-flex items-center gap-1">
-                              <Calendar className="w-3.5 h-3.5" />
-                              {formatSessionDate(session.sessionDate)}
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5" />
-                              {formatTime12h(session.startTime)} – {formatTime12h(session.endTime)}
-                            </span>
-                            {session.mentor?.timezone && (
-                              <span className="text-[#8b7e85] font-semibold">
-                                ({session.mentor.timezone})
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+                    {day.slice(0, 3)}
+                  </button>
+                ))}
+              </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center shrink-0">
-                        {session.rescheduledFrom?.sessionDate && (
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200">
-                            Rescheduled
-                          </span>
-                        )}
-                        <span
-                          className={`text-[10.5px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
-                            session.status === "Accepted"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : session.status === "Completed"
-                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                : session.status === "Pending"
-                                  ? "bg-amber-50 text-amber-700 border-amber-200"
-                                  : session.status === "Cancelled"
-                                    ? "bg-gray-100 text-gray-600 border-gray-200"
-                                    : "bg-rose-50 text-rose-600 border-rose-200"
-                          }`}
-                        >
-                          {session.status}
-                        </span>
-                      </div>
-                    </div>
+              {/* Mentors Grid */}
+              {loadingMentors ? (
+                <div className="flex justify-center py-12">
+                  <Loader2 className="w-6 h-6 text-[#f14f98] animate-spin" />
+                </div>
+              ) : filteredMentors.length === 0 ? (
+                <div className="text-center py-12 bg-[#fff7fa]/50 rounded-[20px] border border-dashed border-[#fde8f1] p-6 space-y-2">
+                  <User className="w-8 h-8 text-[#f14f98] mx-auto stroke-[1.5]" />
+                  <h3 className="text-sm font-black text-[#2a2026]">No mentors match your filter</h3>
+                  <p className="text-xs text-[#8b7e85] max-w-sm mx-auto font-medium">
+                    {selectedDay !== "All"
+                      ? `No mentors have set free time slots on ${selectedDay} yet. Try "All Days".`
+                      : "Registered mentors will appear here once they join GOC."}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[16px] pt-[6px]">
+                      {
+                        paginateList(filteredMentors, mentorsPage, mentorsPageSize).pageItems.map((mentor) => {
+                          const avatarUrl =
+                            mentor.avatar ||
+                            `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
+                              mentor.name
+                            )}`;
+                          const slots = mentor.availableSlots || [];
+                          const cap = mentor.mentorCapacity || DEFAULT_MENTOR_CAPACITY;
+                          const stats = mentor.capacityStats;
+                          const activeStudents = stats?.activeStudentsCount ?? 0;
+                          const alreadyGuided = Boolean(
+                            currentUserId &&
+                            (stats?.activeStudentIds || []).includes(currentUserId)
+                          );
+                          const isAtStudentLimit =
+                            cap.maxActiveStudents > 0 &&
+                            activeStudents >= cap.maxActiveStudents &&
+                            !alreadyGuided;
+                          const isPaused = cap.acceptingBookings === false;
+                          const canBook = slots.length > 0 && !isPaused && !isAtStudentLimit;
 
-                    <div className="bg-[#fff7fa]/70 border border-[#f1e4e9] rounded-xl p-3.5 space-y-1.5">
-                      <div className="text-[13px] font-extrabold text-[#2a2026]">
-                        Topic: {session.topic}
-                      </div>
-                      {session.rescheduledFrom?.sessionDate && (
-                        <p className="text-[11px] font-bold text-indigo-600">
-                          Rescheduled from{" "}
-                          {formatSessionDate(session.rescheduledFrom.sessionDate)} (
-                          {formatTime12h(session.rescheduledFrom.startTime || "")} –{" "}
-                          {formatTime12h(session.rescheduledFrom.endTime || "")})
-                          {session.rescheduleReason ? ` · "${session.rescheduleReason}"` : ""}
-                        </p>
-                      )}
-                      {session.notes && (
-                        <p className="text-[12px] font-semibold text-[#6b5e65]">
-                          Your note: {session.notes}
-                        </p>
-                      )}
-                      {session.mentorNote && (
-                        <p className="text-[12px] font-bold text-[#cf3478] flex items-start gap-1.5 pt-1">
-                          <MessageSquare className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                          <span>Mentor reply: {session.mentorNote}</span>
-                        </p>
-                      )}
-                      {session.status === "Cancelled" && (
-                        <p className="text-[11.5px] font-bold text-gray-500 pt-1">
-                          Cancelled by{" "}
-                          {session.cancelledBy === "mentor"
-                            ? "Mentor"
-                            : session.cancelledBy === "student"
-                              ? "you"
-                              : "User"}
-                          {session.cancelReason ? ` · "${session.cancelReason}"` : ""} — Slot is free for booking again.
-                        </p>
-                      )}
-                      {typeof session.rating === "number" && session.rating >= 1 && (
-                        <div className="pt-2 border-t border-[#f1e4e9] flex flex-col gap-1">
-                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600">
-                            <div className="flex items-center gap-0.5">
-                              {[1, 2, 3, 4, 5].map((n) => (
-                                <Star
-                                  key={n}
-                                  className={`w-3 h-3 ${
-                                    (session.rating || 0) >= n
-                                      ? "text-amber-400 fill-amber-400"
-                                      : "text-gray-200"
-                                  }`}
+                          return (
+                            <div
+                              key={mentor._id}
+                              className="border border-[#f1e4e9] rounded-[20px] bg-white p-[20px] flex flex-col hover:shadow-[0_6px_20px_rgba(207,52,120,0.06)] hover:-translate-y-[2px] transition-all"
+                            >
+                              <div className="flex gap-[14px] items-start mb-[12px]">
+                                <img
+                                  src={avatarUrl}
+                                  alt={mentor.name}
+                                  onClick={() => setProfileMentor(mentor)}
+                                  className="w-[54px] h-[54px] rounded-full object-cover shrink-0 border-2 border-[#fde8f1] cursor-pointer hover:border-[#f14f98] transition-colors"
                                 />
-                              ))}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-start justify-between gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setProfileMentor(mentor)}
+                                      className="text-[15px] font-black text-[#2a2026] hover:text-[#cf3478] truncate text-left cursor-pointer transition-colors"
+                                    >
+                                      {mentor.name}
+                                    </button>
+                                    {mentor.linkedinUrl && (
+                                      <a
+                                        href={
+                                          /^https?:\/\//i.test(mentor.linkedinUrl)
+                                            ? mentor.linkedinUrl
+                                            : `https://${mentor.linkedinUrl}`
+                                        }
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title="View LinkedIn Profile"
+                                        className="w-7 h-7 rounded-full bg-[#e8f3ff] text-[#0a66c2] hover:bg-[#0a66c2] hover:text-white flex items-center justify-center transition-colors shrink-0"
+                                      >
+                                        <Linkedin className="w-3.5 h-3.5" />
+                                      </a>
+                                    )}
+                                  </div>
+                                  {(mentor.jobTitle || mentor.company) && (
+                                    <div className="text-[11.5px] font-extrabold text-[#cf3478] truncate mt-0.5">
+                                      {mentor.jobTitle}
+                                      {mentor.jobTitle && mentor.company ? " · " : ""}
+                                      {mentor.company}
+                                    </div>
+                                  )}
+                                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                    <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-[#f14f98] bg-[#fff7fa] border border-[#fde8f1] px-2 py-0.5 rounded-full">
+                                      <Sparkles className="w-2.5 h-2.5" />
+                                      MENTOR
+                                    </span>
+                                    {mentor.ratingStats?.average !== null &&
+                                      mentor.ratingStats?.average !== undefined && (
+                                        <span className="inline-flex items-center gap-0.5 text-[9.5px] font-extrabold text-amber-600 bg-yellow-50 border border-yellow-200 px-2 py-0.5 rounded-full">
+                                          <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                                          {mentor.ratingStats.average} ({mentor.ratingStats.totalReviews})
+                                        </span>
+                                      )}
+                                    {isPaused ? (
+                                      <span className="text-[9.5px] font-extrabold text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                                        Paused
+                                      </span>
+                                    ) : isAtStudentLimit ? (
+                                      <span className="text-[9.5px] font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                                        Full
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {mentor.education && (
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#6b5e65] mb-2 truncate">
+                                  <GraduationCap className="w-3.5 h-3.5 text-[#f14f98] shrink-0" />
+                                  <span className="truncate">{mentor.education}</span>
+                                </div>
+                              )}
+
+                              <div className="text-[12px] font-semibold text-[#6b5e65] leading-[1.6] mb-[12px] flex-1 line-clamp-3">
+                                {mentor.bio ||
+                                  "Verified GOC Mentor available to guide students on academics, scholarships, and career growth."}
+                              </div>
+
+                              {mentor.expertise && mentor.expertise.length > 0 && (
+                                <div className="flex flex-wrap gap-[5px] mb-[12px]">
+                                  {mentor.expertise.slice(0, 4).map((skill) => (
+                                    <span
+                                      key={skill}
+                                      className="bg-[#fde8f1]/70 text-[#cf3478] text-[9.5px] font-extrabold px-[8px] py-[2.5px] rounded-full"
+                                    >
+                                      {skill}
+                                    </span>
+                                  ))}
+                                  {mentor.expertise.length > 4 && (
+                                    <span className="text-[9.5px] font-bold text-[#8b7e85] px-1 py-0.5">
+                                      +{mentor.expertise.length - 4}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Available Time Slots */}
+                              <div className="mb-[12px] pt-[10px] border-t border-[#f9f0f5] space-y-1.5">
+                                <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
+                                  <span className="flex items-center gap-1 text-[#cf3478]">
+                                    <Clock className="w-3 h-3" /> Available Slots
+                                  </span>
+                                  {mentor.timezone && (
+                                    <span className="text-[#8b7e85] normal-case font-semibold">
+                                      {mentor.timezone}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {slots.length === 0 ? (
+                                  <p className="text-[11px] font-semibold text-[#a79aa1]">
+                                    Schedule not set yet
+                                  </p>
+                                ) : (
+                                  <div className="flex flex-wrap gap-[5px]">
+                                    {slots.slice(0, 4).map((slot, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="bg-[#fff7fa] text-[#cf3478] text-[9.5px] font-bold px-[8px] py-[3px] rounded-full border border-[#fde8f1]"
+                                      >
+                                        {slot.day.slice(0, 3)} {formatTime12h(slot.startTime)}–
+                                        {formatTime12h(slot.endTime)}
+                                        {(slot.maxStudents ?? 1) > 1
+                                          ? ` · ${slot.maxStudents} seats`
+                                          : ""}
+                                      </span>
+                                    ))}
+                                    {slots.length > 4 && (
+                                      <span className="text-[9.5px] font-bold text-[#8b7e85] px-1.5 py-0.5">
+                                        +{slots.length - 4} more
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Capacity Summary Pills */}
+                              <div className="mb-[14px] flex flex-wrap gap-1.5 text-[9.5px] font-bold text-[#8b7e85]">
+                                <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                                  {cap.maxSessionsPerDay > 0
+                                    ? `Max ${cap.maxSessionsPerDay}/day`
+                                    : "Unlimited/day"}
+                                </span>
+                                <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                                  {cap.maxSessionsPerWeek > 0
+                                    ? `${stats?.thisWeekSessions ?? 0}/${cap.maxSessionsPerWeek} this wk`
+                                    : "Unlimited/wk"}
+                                </span>
+                                <span className="bg-gray-50 border border-[#f1e4e9] px-2 py-0.5 rounded-full">
+                                  {cap.maxActiveStudents > 0
+                                    ? `${activeStudents}/${cap.maxActiveStudents} students`
+                                    : `${activeStudents} students`}
+                                </span>
+                              </div>
+
+                              {/* Card Footer Buttons */}
+                              <div className="mt-auto flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setProfileMentor(mentor)}
+                                  className="px-3.5 py-[10px] rounded-full text-[11.5px] font-extrabold border border-[#f1e4e9] text-[#2a2026] hover:border-[#f14f98] hover:text-[#cf3478] transition-colors cursor-pointer shrink-0"
+                                >
+                                  View Profile
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!canBook}
+                                  onClick={() => openBookingModal(mentor)}
+                                  className={`flex-1 py-[10px] rounded-full text-[12px] font-extrabold transition-colors flex items-center justify-center gap-1.5 ${canBook
+                                      ? "bg-[#f14f98] text-white hover:bg-[#cf3478] cursor-pointer shadow-xs"
+                                      : "bg-gray-100 text-gray-400 cursor-not-allowed"
+                                    }`}
+                                >
+                                  <Calendar className="w-[14px] h-[14px]" />
+                                  <span>
+                                    {isPaused
+                                      ? "Paused"
+                                      : isAtStudentLimit
+                                        ? "Capacity Full"
+                                        : slots.length > 0
+                                          ? "Book Session"
+                                          : "No Slots"}
+                                  </span>
+                                </button>
+                              </div>
                             </div>
-                            <span>Your rating: {session.rating}/5</span>
+                          );
+                        })
+                      }
+            </div>
+                  <PaginationBar
+                    totalItems={filteredMentors.length}
+                    currentPage={mentorsPage}
+                    pageSize={mentorsPageSize}
+                    onPageChange={setMentorsPage}
+                    onPageSizeChange={setMentorsPageSize}
+                    pageSizeOptions={[6, 12, 24]}
+                    itemLabel="mentors"
+                    accent="pink"
+                    className="mt-4 rounded-2xl border border-[#f1e4e9] bg-white"
+                  />
+                </>
+              )}
+            </div>
+          ) : (
+            /* My Booked Sessions View */
+            <div className="bg-white border border-[#f1e4e9] rounded-[24px] p-[22px] space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[17px] font-black text-[#2a2026]">
+                  My Mentoring Sessions
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setSubTab("browse")}
+                  className="text-[12px] font-extrabold text-[#f14f98] hover:underline cursor-pointer"
+                >
+                  + Book another session
+                </button>
+              </div>
+
+              {loadingSessions ? (
+                <div className="flex justify-center py-12">
+                  <Loader2 className="w-6 h-6 text-[#f14f98] animate-spin" />
+                </div>
+              ) : sessions.length === 0 ? (
+                <div className="text-center py-12 bg-[#fff7fa]/50 rounded-[20px] border border-dashed border-[#fde8f1] p-6 space-y-2">
+                  <CalendarCheck className="w-8 h-8 text-[#f14f98] mx-auto stroke-[1.5]" />
+                  <h3 className="text-sm font-black text-[#2a2026]">No sessions booked yet</h3>
+                  <p className="text-xs text-[#8b7e85] max-w-sm mx-auto font-medium">
+                    Browse mentors, pick one of their available time slots, and book your first 1:1 session!
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                    {
+                      paginateList(sessions, sessionsPage, sessionsPageSize).pageItems.map((session) => {
+                        const mentorAvatar =
+                          session.mentor?.avatar ||
+                          `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
+                            session.mentor?.name || "Mentor"
+                          )}`;
+
+                        return (
+                          <div
+                            key={session._id}
+                            className="border border-[#f1e4e9] rounded-[20px] p-4 sm:p-5 bg-white space-y-3"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <img
+                                  src={mentorAvatar}
+                                  alt={session.mentor?.name || "Mentor"}
+                                  onClick={() => {
+                                    const full = mentors.find(
+                                      (m) => m._id === session.mentor?._id
+                                    );
+                                    if (full) {
+                                      setProfileMentor(full);
+                                    } else if (session.mentor?._id) {
+                                      setProfileMentor({
+                                        _id: session.mentor._id,
+                                        name: session.mentor.name,
+                                        username: session.mentor.username,
+                                        avatar: session.mentor.avatar,
+                                        bio: session.mentor.bio,
+                                        timezone: session.mentor.timezone,
+                                      });
+                                    }
+                                  }}
+                                  className="w-11 h-11 rounded-full object-cover border border-[#fde8f1] shrink-0 cursor-pointer hover:border-[#f14f98] transition-colors"
+                                />
+                                <div className="min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const full = mentors.find(
+                                        (m) => m._id === session.mentor?._id
+                                      );
+                                      if (full) {
+                                        setProfileMentor(full);
+                                      } else if (session.mentor?._id) {
+                                        setProfileMentor({
+                                          _id: session.mentor._id,
+                                          name: session.mentor.name,
+                                          username: session.mentor.username,
+                                          avatar: session.mentor.avatar,
+                                          bio: session.mentor.bio,
+                                          timezone: session.mentor.timezone,
+                                        });
+                                      }
+                                    }}
+                                    className="text-[14.5px] font-black text-[#2a2026] hover:text-[#cf3478] truncate block text-left cursor-pointer transition-colors"
+                                  >
+                                    {session.mentor?.name || "Mentor"}
+                                  </button>
+                                  <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] font-bold text-[#cf3478] mt-0.5">
+                                    <span className="inline-flex items-center gap-1">
+                                      <Calendar className="w-3.5 h-3.5" />
+                                      {formatSessionDate(session.sessionDate)}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <Clock className="w-3.5 h-3.5" />
+                                      {formatTime12h(session.startTime)} – {formatTime12h(session.endTime)}
+                                    </span>
+                                    {session.mentor?.timezone && (
+                                      <span className="text-[#8b7e85] font-semibold">
+                                        ({session.mentor.timezone})
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center shrink-0">
+                                {session.rescheduledFrom?.sessionDate && (
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200">
+                                    Rescheduled
+                                  </span>
+                                )}
+                                <span
+                                  className={`text-[10.5px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${session.status === "Accepted"
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : session.status === "Completed"
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                        : session.status === "Pending"
+                                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                                          : session.status === "Cancelled"
+                                            ? "bg-gray-100 text-gray-600 border-gray-200"
+                                            : "bg-rose-50 text-rose-600 border-rose-200"
+                                    }`}
+                                >
+                                  {session.status}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="bg-[#fff7fa]/70 border border-[#f1e4e9] rounded-xl p-3.5 space-y-1.5">
+                              <div className="text-[13px] font-extrabold text-[#2a2026]">
+                                Topic: {session.topic}
+                              </div>
+                              {session.rescheduledFrom?.sessionDate && (
+                                <p className="text-[11px] font-bold text-indigo-600">
+                                  Rescheduled from{" "}
+                                  {formatSessionDate(session.rescheduledFrom.sessionDate)} (
+                                  {formatTime12h(session.rescheduledFrom.startTime || "")} –{" "}
+                                  {formatTime12h(session.rescheduledFrom.endTime || "")})
+                                  {session.rescheduleReason ? ` · "${session.rescheduleReason}"` : ""}
+                                </p>
+                              )}
+                              {session.notes && (
+                                <p className="text-[12px] font-semibold text-[#6b5e65]">
+                                  Your note: {session.notes}
+                                </p>
+                              )}
+                              {session.mentorNote && (
+                                <p className="text-[12px] font-bold text-[#cf3478] flex items-start gap-1.5 pt-1">
+                                  <MessageSquare className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  <span>Mentor reply: {session.mentorNote}</span>
+                                </p>
+                              )}
+                              {session.status === "Cancelled" && (
+                                <p className="text-[11.5px] font-bold text-gray-500 pt-1">
+                                  Cancelled by{" "}
+                                  {session.cancelledBy === "mentor"
+                                    ? "Mentor"
+                                    : session.cancelledBy === "student"
+                                      ? "you"
+                                      : "User"}
+                                  {session.cancelReason ? ` · "${session.cancelReason}"` : ""} — Slot is free for booking again.
+                                </p>
+                              )}
+                              {typeof session.rating === "number" && session.rating >= 1 && (
+                                <div className="pt-2 border-t border-[#f1e4e9] flex flex-col gap-1">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-600">
+                                    <div className="flex items-center gap-0.5">
+                                      {[1, 2, 3, 4, 5].map((n) => (
+                                        <Star
+                                          key={n}
+                                          className={`w-3 h-3 ${(session.rating || 0) >= n
+                                              ? "text-amber-400 fill-amber-400"
+                                              : "text-gray-200"
+                                            }`}
+                                        />
+                                      ))}
+                                    </div>
+                                    <span>Your rating: {session.rating}/5</span>
+                                  </div>
+                                  {session.review && (
+                                    <p className="text-[11.5px] font-semibold text-[#6b5e65]">
+                                      &ldquo;{session.review}&rdquo;
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                              {session.status === "Completed" && !session.rating && (
+                                <div className="pt-2 border-t border-amber-200/70 flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-bold text-amber-700">
+                                  <span>
+                                    Session completed! Share your rating &amp; review to help other students.
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              {session.status === "Accepted" && session.meetingLink && (
+                                <a
+                                  href={session.meetingLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mr-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-extrabold transition-colors"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  <span>Join Meeting</span>
+                                </a>
+                              )}
+
+                              {(session.status === "Completed" || session.status === "Accepted") && (
+                                <button
+                                  type="button"
+                                  onClick={() => openRateModal(session)}
+                                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11.5px] font-extrabold transition-colors cursor-pointer ${session.status === "Completed" && !session.rating
+                                      ? "bg-amber-400 hover:bg-amber-500 text-[#2a2026] shadow-xs"
+                                      : "border border-amber-200 bg-yellow-50/70 text-amber-700 hover:bg-amber-100"
+                                    }`}
+                                >
+                                  <Star className="w-3.5 h-3.5 fill-current" />
+                                  <span>
+                                    {session.rating ? "Update Review" : "Leave Rating & Review"}
+                                  </span>
+                                </button>
+                              )}
+
+                              {(session.status === "Pending" || session.status === "Accepted") && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openRescheduleModal(session)}
+                                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-indigo-200 text-indigo-600 hover:bg-indigo-50 text-[11.5px] font-extrabold transition-colors cursor-pointer"
+                                  >
+                                    <CalendarClock className="w-3.5 h-3.5" />
+                                    <span>Reschedule</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCancelSession(session);
+                                      setCancelReason("");
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-rose-200 text-rose-500 hover:bg-rose-50 text-[11.5px] font-extrabold transition-colors cursor-pointer"
+                                  >
+                                    <Ban className="w-3.5 h-3.5" />
+                                    <span>Cancel Meeting</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
-                          {session.review && (
-                            <p className="text-[11.5px] font-semibold text-[#6b5e65]">
-                              &ldquo;{session.review}&rdquo;
-                            </p>
-                          )}
-                        </div>
-                      )}
-                      {session.status === "Completed" && !session.rating && (
-                        <div className="pt-2 border-t border-amber-200/70 flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-bold text-amber-700">
-                          <span>
-                            Session completed! Share your rating &amp; review to help other students.
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      {session.status === "Accepted" && session.meetingLink && (
-                        <a
-                          href={session.meetingLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mr-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-extrabold transition-colors"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Join Meeting</span>
-                        </a>
-                      )}
-
-                      {(session.status === "Completed" || session.status === "Accepted") && (
-                        <button
-                          type="button"
-                          onClick={() => openRateModal(session)}
-                          className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11.5px] font-extrabold transition-colors cursor-pointer ${
-                            session.status === "Completed" && !session.rating
-                              ? "bg-amber-400 hover:bg-amber-500 text-[#2a2026] shadow-xs"
-                              : "border border-amber-200 bg-yellow-50/70 text-amber-700 hover:bg-amber-100"
-                          }`}
-                        >
-                          <Star className="w-3.5 h-3.5 fill-current" />
-                          <span>
-                            {session.rating ? "Update Review" : "Leave Rating & Review"}
-                          </span>
-                        </button>
-                      )}
-
-                      {(session.status === "Pending" || session.status === "Accepted") && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => openRescheduleModal(session)}
-                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-indigo-200 text-indigo-600 hover:bg-indigo-50 text-[11.5px] font-extrabold transition-colors cursor-pointer"
-                          >
-                            <CalendarClock className="w-3.5 h-3.5" />
-                            <span>Reschedule</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCancelSession(session);
-                              setCancelReason("");
-                            }}
-                            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-rose-200 text-rose-500 hover:bg-rose-50 text-[11.5px] font-extrabold transition-colors cursor-pointer"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Cancel Meeting</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                        );
+                      })
+                    }
+                    <PaginationBar
+                      totalItems={sessions.length}
+                      currentPage={sessionsPage}
+                      pageSize={sessionsPageSize}
+                      onPageChange={setSessionsPage}
+                      onPageSizeChange={(size) => {
+                        setSessionsPageSize(size);
+                        setSessionsPage(1);
+                      }}
+                      pageSizeOptions={[6, 10, 20]}
+                      itemLabel="sessions"
+                      accent="pink"
+                      className="rounded-2xl border border-[#f1e4e9] bg-white"
+                    />
+            </div>
+              )}
             </div>
           )}
-        </div>
-      )}
         </>
       )}
 
@@ -1281,20 +1315,18 @@ export function StudentCommunityView() {
                         key={idx}
                         type="button"
                         onClick={() => setSelectedSlotIdx(idx)}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                          isSelected
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${isSelected
                             ? "bg-[#f14f98] text-white border-[#f14f98] shadow-sm"
                             : "bg-[#fff7fa]/70 text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98]"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[12.5px] font-black">{slot.day}</span>
                           <span
-                            className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full ${
-                              isSelected
+                            className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full ${isSelected
                                 ? "bg-white/20 text-white"
                                 : "bg-white border border-[#fde8f1] text-[#8b7e85]"
-                            }`}
+                              }`}
                           >
                             {(slot.maxStudents ?? 1) === 1
                               ? "1:1"
@@ -1302,9 +1334,8 @@ export function StudentCommunityView() {
                           </span>
                         </div>
                         <div
-                          className={`text-[11px] font-bold mt-0.5 flex items-center gap-1 ${
-                            isSelected ? "text-white/90" : "text-[#cf3478]"
-                          }`}
+                          className={`text-[11px] font-bold mt-0.5 flex items-center gap-1 ${isSelected ? "text-white/90" : "text-[#cf3478]"
+                            }`}
                         >
                           <Clock className="w-3 h-3" />
                           {formatTime12h(slot.startTime)} – {formatTime12h(slot.endTime)}
@@ -1330,13 +1361,12 @@ export function StudentCommunityView() {
                           type="button"
                           disabled={d.disabled}
                           onClick={() => setSelectedDateIso(d.iso)}
-                          className={`py-2 px-2 rounded-xl border text-[11.5px] font-extrabold transition-colors flex flex-col items-center justify-center gap-0.5 ${
-                            d.disabled
+                          className={`py-2 px-2 rounded-xl border text-[11.5px] font-extrabold transition-colors flex flex-col items-center justify-center gap-0.5 ${d.disabled
                               ? "bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed"
                               : isSelected
                                 ? "bg-[#2a2026] text-white border-[#2a2026] cursor-pointer"
                                 : "bg-white text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98] cursor-pointer"
-                          }`}
+                            }`}
                         >
                           <span>{d.label}</span>
                           {d.disabledReason ? (
@@ -1345,9 +1375,8 @@ export function StudentCommunityView() {
                             </span>
                           ) : d.slotMax > 1 ? (
                             <span
-                              className={`text-[9.5px] font-bold ${
-                                isSelected ? "text-emerald-300" : "text-emerald-600"
-                              }`}
+                              className={`text-[9.5px] font-bold ${isSelected ? "text-emerald-300" : "text-emerald-600"
+                                }`}
                             >
                               {d.seatsLeft}/{d.slotMax} left
                             </span>
@@ -1455,7 +1484,7 @@ export function StudentCommunityView() {
               )}
 
               {!rescheduleMentorObj ||
-              (rescheduleMentorObj.availableSlots || []).length === 0 ? (
+                (rescheduleMentorObj.availableSlots || []).length === 0 ? (
                 <p className="text-[12.5px] font-semibold text-[#8b7e85]">
                   This mentor currently has no available time slots configured.
                 </p>
@@ -1473,20 +1502,18 @@ export function StudentCommunityView() {
                             key={idx}
                             type="button"
                             onClick={() => setRescheduleSlotIdx(idx)}
-                            className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                              isSelected
+                            className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${isSelected
                                 ? "bg-[#f14f98] text-white border-[#f14f98]"
                                 : "bg-[#fff7fa]/70 text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98]"
-                            }`}
+                              }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[12.5px] font-black">{slot.day}</span>
                               <span
-                                className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full ${
-                                  isSelected
+                                className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full ${isSelected
                                     ? "bg-white/20 text-white"
                                     : "bg-white border border-[#fde8f1] text-[#8b7e85]"
-                                }`}
+                                  }`}
                               >
                                 {(slot.maxStudents ?? 1) === 1
                                   ? "1:1"
@@ -1494,9 +1521,8 @@ export function StudentCommunityView() {
                               </span>
                             </div>
                             <div
-                              className={`text-[11px] font-bold mt-0.5 flex items-center gap-1 ${
-                                isSelected ? "text-white/90" : "text-[#cf3478]"
-                              }`}
+                              className={`text-[11px] font-bold mt-0.5 flex items-center gap-1 ${isSelected ? "text-white/90" : "text-[#cf3478]"
+                                }`}
                             >
                               <Clock className="w-3 h-3" />
                               {formatTime12h(slot.startTime)} – {formatTime12h(slot.endTime)}
@@ -1521,13 +1547,12 @@ export function StudentCommunityView() {
                               type="button"
                               disabled={d.disabled}
                               onClick={() => setRescheduleDateIso(d.iso)}
-                              className={`py-2 px-2 rounded-xl border text-[11.5px] font-extrabold transition-colors flex flex-col items-center justify-center gap-0.5 ${
-                                d.disabled
+                              className={`py-2 px-2 rounded-xl border text-[11.5px] font-extrabold transition-colors flex flex-col items-center justify-center gap-0.5 ${d.disabled
                                   ? "bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed"
                                   : isSelected
                                     ? "bg-[#2a2026] text-white border-[#2a2026] cursor-pointer"
                                     : "bg-white text-[#2a2026] border-[#f1e4e9] hover:border-[#f14f98] cursor-pointer"
-                              }`}
+                                }`}
                             >
                               <span>{d.label}</span>
                               {d.disabledReason ? (
@@ -1536,9 +1561,8 @@ export function StudentCommunityView() {
                                 </span>
                               ) : d.slotMax > 1 ? (
                                 <span
-                                  className={`text-[9.5px] font-bold ${
-                                    isSelected ? "text-emerald-300" : "text-emerald-600"
-                                  }`}
+                                  className={`text-[9.5px] font-bold ${isSelected ? "text-emerald-300" : "text-emerald-600"
+                                    }`}
                                 >
                                   {d.seatsLeft}/{d.slotMax} left
                                 </span>
@@ -1695,11 +1719,10 @@ export function StudentCommunityView() {
                       aria-label={`Rate ${star} stars`}
                     >
                       <Star
-                        className={`w-8 h-8 ${
-                          ratingValue >= star
+                        className={`w-8 h-8 ${ratingValue >= star
                             ? "text-amber-400 fill-amber-400"
                             : "text-gray-200"
-                        }`}
+                          }`}
                       />
                     </button>
                   ))}

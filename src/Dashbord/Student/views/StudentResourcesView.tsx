@@ -18,6 +18,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { API_BASE } from "../../../lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 
 const CATEGORY_COLORS: Record<string, string> = {
   SCHOLARSHIPS: "#f14f98",
@@ -76,6 +77,12 @@ export function StudentResourcesView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("ALL");
   const [selectedResource, setSelectedResource] = useState<Resource | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(9);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, activeCategory, pageSize]);
 
   // Subscription state
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
@@ -316,10 +323,10 @@ export function StudentResourcesView() {
               Your previous pass expired
               {subscription.currentPeriodEnd
                 ? ` on ${new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}`
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })}`
                 : ""}
               . Renew a Monthly (1 month) or Yearly (1 year) Pass below to regain full access.
             </span>
@@ -794,96 +801,111 @@ export function StudentResourcesView() {
 
       {/* ── Resource Grid ── */}
       {!loading && !error && filtered.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-[20px]">
-          <AnimatePresence>
-            {filtered.map((resource, idx) => (
-              <motion.div
-                key={resource._id}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ delay: idx * 0.05 }}
-                onClick={() => setSelectedResource(resource)}
-                className="bg-white border border-[#f1e4e9] rounded-[18px] overflow-hidden hover:shadow-[0_4px_20px_rgba(207,52,120,0.06)] hover:-translate-y-[2px] transition-all cursor-pointer flex flex-col group"
-              >
-                <div className="h-[160px] overflow-hidden bg-gradient-to-br from-[#fdf2f8] to-[#f3e8ff] shrink-0 relative">
-                  {resource.image ? (
-                    <img
-                      src={`${API_BASE}${resource.image}`}
-                      alt={resource.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <BookOpen className="h-10 w-10 text-[#f9c8df]" />
-                    </div>
-                  )}
-                  {resource.resourceType && (
-                    <span className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-[10px] font-black px-2.5 py-1 rounded-lg">
-                      {resource.resourceType}
-                    </span>
-                  )}
-                </div>
-
-                <div className="p-[16px] flex flex-col flex-1">
-                  <div className="flex items-center justify-between mb-[8px]">
-                    <span
-                      className="text-[10px] font-black tracking-[0.1em] uppercase"
-                      style={{ color: CATEGORY_COLORS[resource.category] ?? "#f14f98" }}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-[20px]">
+            <AnimatePresence>
+                {
+                  paginateList(filtered, currentPage, pageSize).pageItems.map((resource, idx) => (
+                    <motion.div
+                      key={resource._id}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      transition={{ delay: idx * 0.05 }}
+                      onClick={() => setSelectedResource(resource)}
+                      className="bg-white border border-[#f1e4e9] rounded-[18px] overflow-hidden hover:shadow-[0_4px_20px_rgba(207,52,120,0.06)] hover:-translate-y-[2px] transition-all cursor-pointer flex flex-col group"
                     >
-                      {resource.category}
-                    </span>
-                    {resource.locationType && (
-                      <span className="text-[10px] font-bold text-[#8b7e85] bg-[#fdf2f8] px-2 py-0.5 rounded-md flex items-center gap-1">
-                        <MapPin className="h-2.5 w-2.5 text-[#f14f98]" />
-                        {resource.locationType}
-                      </span>
-                    )}
-                  </div>
+                      <div className="h-[160px] overflow-hidden bg-gradient-to-br from-[#fdf2f8] to-[#f3e8ff] shrink-0 relative">
+                        {resource.image ? (
+                          <img
+                            src={`${API_BASE}${resource.image}`}
+                            alt={resource.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <BookOpen className="h-10 w-10 text-[#f9c8df]" />
+                          </div>
+                        )}
+                        {resource.resourceType && (
+                          <span className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-[10px] font-black px-2.5 py-1 rounded-lg">
+                            {resource.resourceType}
+                          </span>
+                        )}
+                      </div>
 
-                  <h3 className="text-[14px] font-black text-[#2a2026] leading-[1.4] mb-1 group-hover:text-[#f14f98] transition-colors line-clamp-2">
-                    {resource.title}
-                  </h3>
-                  <p className="text-[11.5px] font-semibold text-[#8b7e85] mb-auto line-clamp-2">
-                    {resource.description}
-                  </p>
-
-                  {resource.deadline && (
-                    <div className="mt-3 flex items-center gap-1 text-[10.5px] font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded-md border border-amber-100/60">
-                      <Calendar className="h-3 w-3 text-amber-600 shrink-0" />
-                      <span>
-                        Deadline: {new Date(resource.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between mt-[12px] pt-[10px] border-t border-[#f9f0f4]">
-                    <span className="text-[10px] text-[#c0a8b5] font-semibold">
-                      {new Date(resource.createdAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {resource.externalLink && (
-                        <div className="flex items-center gap-1 bg-emerald-50 px-2 py-1 rounded-full">
-                          <ExternalLink className="h-2.5 w-2.5 text-emerald-600" />
-                          <span className="text-[9px] font-black text-emerald-600">Link</span>
+                      <div className="p-[16px] flex flex-col flex-1">
+                        <div className="flex items-center justify-between mb-[8px]">
+                          <span
+                            className="text-[10px] font-black tracking-[0.1em] uppercase"
+                            style={{ color: CATEGORY_COLORS[resource.category] ?? "#f14f98" }}
+                          >
+                            {resource.category}
+                          </span>
+                          {resource.locationType && (
+                            <span className="text-[10px] font-bold text-[#8b7e85] bg-[#fdf2f8] px-2 py-0.5 rounded-md flex items-center gap-1">
+                              <MapPin className="h-2.5 w-2.5 text-[#f14f98]" />
+                              {resource.locationType}
+                            </span>
+                          )}
                         </div>
-                      )}
-                      {resource.pdfFile && (
-                        <div className="flex items-center gap-1 bg-[#fdf2f8] px-2 py-1 rounded-full">
-                          <FileText className="h-2.5 w-2.5 text-[#f14f98]" />
-                          <span className="text-[9px] font-black text-[#f14f98]">PDF</span>
+
+                        <h3 className="text-[14px] font-black text-[#2a2026] leading-[1.4] mb-1 group-hover:text-[#f14f98] transition-colors line-clamp-2">
+                          {resource.title}
+                        </h3>
+                        <p className="text-[11.5px] font-semibold text-[#8b7e85] mb-auto line-clamp-2">
+                          {resource.description}
+                        </p>
+
+                        {resource.deadline && (
+                          <div className="mt-3 flex items-center gap-1 text-[10.5px] font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded-md border border-amber-100/60">
+                            <Calendar className="h-3 w-3 text-amber-600 shrink-0" />
+                            <span>
+                              Deadline: {new Date(resource.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between mt-[12px] pt-[10px] border-t border-[#f9f0f4]">
+                          <span className="text-[10px] text-[#c0a8b5] font-semibold">
+                            {new Date(resource.createdAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {resource.externalLink && (
+                              <div className="flex items-center gap-1 bg-emerald-50 px-2 py-1 rounded-full">
+                                <ExternalLink className="h-2.5 w-2.5 text-emerald-600" />
+                                <span className="text-[9px] font-black text-emerald-600">Link</span>
+                              </div>
+                            )}
+                            {resource.pdfFile && (
+                              <div className="flex items-center gap-1 bg-[#fdf2f8] px-2 py-1 rounded-full">
+                                <FileText className="h-2.5 w-2.5 text-[#f14f98]" />
+                                <span className="text-[9px] font-black text-[#f14f98]">PDF</span>
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
+                      </div>
+                    </motion.div>
+                  ))
+                }
           </AnimatePresence>
+          </div>
+          <PaginationBar
+            totalItems={filtered.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[6, 9, 18, 36]}
+            itemLabel="resources"
+            accent="pink"
+            className="rounded-2xl border border-[#f1e4e9] bg-white"
+          />
         </div>
       )}
     </div>

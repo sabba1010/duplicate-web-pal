@@ -27,6 +27,7 @@ import {
   Inbox,
 } from "lucide-react";
 import { API_BASE } from "../../../lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 import {
   DAYS_OF_WEEK,
   formatTime12h,
@@ -128,6 +129,12 @@ export function AdminMentorsView() {
   const [selectedMentorId, setSelectedMentorId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<"overview" | "sessions" | "reviews">("overview");
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, pageSize]);
 
   const fetchAdminMentors = async () => {
     setLoading(true);
@@ -997,7 +1004,7 @@ export function AdminMentorsView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f3f4f6]">
-                {filteredMentors.map((mentor) => {
+                {paginateList(filteredMentors, currentPage, pageSize).pageItems.map((mentor) => {
                   const avatarUrl =
                     mentor.avatar ||
                     `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
@@ -1148,6 +1155,18 @@ export function AdminMentorsView() {
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && (
+          <PaginationBar
+            totalItems={filteredMentors.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[8, 10, 20, 50]}
+            itemLabel="mentors"
+            accent="indigo"
+          />
         )}
       </div>
     </div>

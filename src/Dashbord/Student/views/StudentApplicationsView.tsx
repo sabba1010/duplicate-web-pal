@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FileText, CheckCircle2, Clock, XCircle, ChevronRight, Eye, Calendar, Sparkles } from "lucide-react";
 import { API_BASE } from "../../../lib/api";
+import { PaginationBar, paginateList } from "../../../components/ui/PaginationBar";
 
 type AppStatus = "Pending" | "Approved" | "Rejected" | "SUBMITTED";
 
@@ -53,6 +54,8 @@ export function StudentApplicationsView() {
   const [applications, setApplications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedApp, setSelectedApp] = useState<any>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
 
   const fetchApplications = async () => {
     setLoading(true);
@@ -155,86 +158,100 @@ export function StudentApplicationsView() {
               No applications submitted yet. Browse opportunities to apply!
             </div>
           ) : (
-            applications.map((app, i) => {
-              const opp = app.opportunity;
-              const status = app.status || "Pending";
+              paginateList(applications, currentPage, pageSize).pageItems.map((app, i) => {
+                const opp = app.opportunity;
+                const status = app.status || "Pending";
 
-              return (
-                <motion.div
-                  key={app.id || i}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.08 + i * 0.05 }}
-                  onClick={() => setSelectedApp(app)}
-                  className="flex flex-col sm:flex-row sm:items-center gap-4 px-6 py-4.5 hover:bg-[#fff7fa] transition-colors cursor-pointer group"
-                >
-                  {/* Status Icon */}
-                  <StatusIcon status={status} />
+                return (
+                  <motion.div
+                    key={app.id || i}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.08 + i * 0.05 }}
+                    onClick={() => setSelectedApp(app)}
+                    className="flex flex-col sm:flex-row sm:items-center gap-4 px-6 py-4.5 hover:bg-[#fff7fa] transition-colors cursor-pointer group"
+                  >
+                    {/* Status Icon */}
+                    <StatusIcon status={status} />
 
-                  {/* Title + Details */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-[#f14f98]">
-                        {opp.category || "Opportunity"}
-                      </span>
-                      {opp.organization && (
-                        <span className="text-[10px] font-bold text-slate-500">
-                          · {opp.organization}
+                    {/* Title + Details */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-[#f14f98]">
+                          {opp.category || "Opportunity"}
                         </span>
-                      )}
+                        {opp.organization && (
+                          <span className="text-[10px] font-bold text-slate-500">
+                            · {opp.organization}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[14px] font-black text-[#2a2026] group-hover:text-[#f14f98] transition-colors leading-snug truncate mt-0.5">
+                        {opp.title}
+                      </p>
+                      <p className="text-[11px] text-[#8b7e85] font-semibold mt-0.5">
+                        Submitted on {new Date(app.appliedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      </p>
                     </div>
-                    <p className="text-[14px] font-black text-[#2a2026] group-hover:text-[#f14f98] transition-colors leading-snug truncate mt-0.5">
-                      {opp.title}
-                    </p>
-                    <p className="text-[11px] text-[#8b7e85] font-semibold mt-0.5">
-                      Submitted on {new Date(app.appliedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                    </p>
-                  </div>
 
-                  {/* Review Progress Bar */}
-                  <div className="flex items-center gap-3 w-full sm:w-48 shrink-0">
-                    <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ 
-                          width: status === "Approved" ? "100%" : status === "Rejected" ? "100%" : "50%" 
-                        }}
-                        transition={{ delay: 0.2 + i * 0.05, duration: 0.6, ease: "easeOut" }}
-                        className={`h-full rounded-full ${
-                          status === "Approved" ? "bg-emerald-500" :
-                          status === "Rejected" ? "bg-rose-500" : "bg-amber-500"
-                        }`}
-                      />
+                    {/* Review Progress Bar */}
+                    <div className="flex items-center gap-3 w-full sm:w-48 shrink-0">
+                      <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{
+                            width: status === "Approved" ? "100%" : status === "Rejected" ? "100%" : "50%"
+                          }}
+                          transition={{ delay: 0.2 + i * 0.05, duration: 0.6, ease: "easeOut" }}
+                          className={`h-full rounded-full ${status === "Approved" ? "bg-emerald-500" :
+                              status === "Rejected" ? "bg-rose-500" : "bg-amber-500"
+                            }`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-extrabold text-slate-500 whitespace-nowrap">
+                        {status === "Approved" ? "100% Approved" : status === "Rejected" ? "Declined" : "50% In Review"}
+                      </span>
                     </div>
-                    <span className="text-[10px] font-extrabold text-slate-500 whitespace-nowrap">
-                      {status === "Approved" ? "100% Approved" : status === "Rejected" ? "Declined" : "50% In Review"}
-                    </span>
-                  </div>
 
-                  {/* Status badge */}
-                  <div className="shrink-0 flex items-center justify-between sm:justify-end gap-2 w-full sm:w-36">
-                    <StatusBadge status={status} />
-                    <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-[#f14f98] group-hover:translate-x-0.5 transition-all" />
-                  </div>
-                </motion.div>
-              );
-            })
+                    {/* Status badge */}
+                    <div className="shrink-0 flex items-center justify-between sm:justify-end gap-2 w-full sm:w-36">
+                      <StatusBadge status={status} />
+                      <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-[#f14f98] group-hover:translate-x-0.5 transition-all" />
+                    </div>
+                  </motion.div>
+                );
+              })
           )}
         </div>
+        {!loading && (
+          <PaginationBar
+            totalItems={applications.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+            pageSizeOptions={[6, 8, 15, 30]}
+            itemLabel="applications"
+            accent="pink"
+          />
+        )}
       </motion.div>
 
       {/* ── APPLICATION DETAILS MODAL FOR STUDENT ── */}
       <AnimatePresence>
         {selectedApp && (
           <>
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedApp(null)}
               className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm"
             />
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -307,7 +324,7 @@ export function StudentApplicationsView() {
               </div>
 
               <div className="flex justify-end pt-2 border-t border-slate-100">
-                <button 
+                <button
                   onClick={() => setSelectedApp(null)}
                   className="px-5 py-2 rounded-2xl text-xs font-black text-white bg-[#2a2026] hover:bg-black transition-colors"
                 >
