@@ -15,12 +15,14 @@ import { AdminLiveChatView } from "./views/AdminLiveChatView";
 import { AdminMentorsView } from "./views/AdminMentorsView";
 
 export function AdminDashboard() {
-  const [activeTab, setActiveTabState] = useState<AdminTabType>(() => {
-    if (typeof window !== "undefined") {
-      return (localStorage.getItem("goc_admin_tab") as AdminTabType) || "Overview";
-    }
-    return "Overview";
-  });
+      const [activeTab, setActiveTabState] = useState<AdminTabType>("Overview");
+
+      useEffect(() => {
+        const saved = localStorage.getItem("goc_admin_tab") as AdminTabType | null;
+        if (saved) {
+          setActiveTabState(saved);
+        }
+    }, []);
 
   const setActiveTab = (tab: AdminTabType) => {
     setActiveTabState(tab);
@@ -29,17 +31,17 @@ export function AdminDashboard() {
 
   const renderActiveTab = () => {
     switch (activeTab) {
-      case "Overview":     return <AdminOverviewView />;
-      case "Live Chat":    return <AdminLiveChatView />;
-      case "Members":      return <AdminMembersView />;
-      case "Mentors":      return <AdminMentorsView />;
-      case "Opportunities":return <AdminOpportunitiesView />;
-      case "Submissions":  return <AdminSubmissionsView />;
-      case "Extension":    return <AdminExtensionView />;
-      case "Analytics":    return <AdminAnalyticsView />;
-      case "Resources":    return <AdminResourcesView />;
-      case "Settings":     return <AdminSystemSettingsView />;
-      default:             return <AdminOverviewView />;
+      case "Overview": return <AdminOverviewView />;
+      case "Live Chat": return <AdminLiveChatView />;
+      case "Members": return <AdminMembersView />;
+      case "Mentors": return <AdminMentorsView />;
+      case "Opportunities": return <AdminOpportunitiesView />;
+      case "Submissions": return <AdminSubmissionsView />;
+      case "Extension": return <AdminExtensionView />;
+      case "Analytics": return <AdminAnalyticsView />;
+      case "Resources": return <AdminResourcesView />;
+      case "Settings": return <AdminSystemSettingsView />;
+      default: return <AdminOverviewView />;
     }
   };
 

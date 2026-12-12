@@ -18,16 +18,24 @@ import { StudentHeader } from "./StudentHeader";
 
 export function StudentDashboard() {
   const [user, setUser] = useState<{ name: string; username: string } | null>(null);
-  const [activeTab, setActiveTabState] = useState<TabType>(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("session_id") || params.has("success") || params.has("canceled") || params.get("tab") === "Resources") {
-        return "Resources";
+      const [activeTab, setActiveTabState] = useState<TabType>("Dashboard");
+
+      useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (
+          params.has("session_id") ||
+          params.has("success") ||
+          params.has("canceled") ||
+          params.get("tab") === "Resources"
+        ) {
+          setActiveTabState("Resources");
+          return;
+        }
+      const saved = localStorage.getItem("goc_student_tab") as TabType | null;
+      if (saved) {
+        setActiveTabState(saved);
       }
-      return (localStorage.getItem("goc_student_tab") as TabType) || "Dashboard";
-    }
-    return "Dashboard";
-  });
+    }, []);
 
   const setActiveTab = (tab: TabType) => {
     setActiveTabState(tab);
@@ -64,17 +72,17 @@ export function StudentDashboard() {
 
   const renderActiveTab = () => {
     switch (activeTab) {
-      case "Dashboard":     return <StudentHomeView onNavigate={setActiveTab} />;
+      case "Dashboard": return <StudentHomeView onNavigate={setActiveTab} />;
       case "Opportunities": return <StudentOpportunitiesView />;
-      case "Saved":         return <StudentSavedView />;
-      case "Extension":     return <StudentExtensionView />;
-      case "Shared":        return <StudentSharedView />;
-      case "Applications":  return <StudentApplicationsView />;
-      case "Calendar":      return <StudentCalendarView />;
-      case "Mentors":       return <StudentCommunityView />;
-      case "Resources":     return <StudentResourcesView />;
-      case "Settings":      return <StudentSettingsView />;
-      default:              return <StudentHomeView onNavigate={setActiveTab} />;
+      case "Saved": return <StudentSavedView />;
+      case "Extension": return <StudentExtensionView />;
+      case "Shared": return <StudentSharedView />;
+      case "Applications": return <StudentApplicationsView />;
+      case "Calendar": return <StudentCalendarView />;
+      case "Mentors": return <StudentCommunityView />;
+      case "Resources": return <StudentResourcesView />;
+      case "Settings": return <StudentSettingsView />;
+      default: return <StudentHomeView onNavigate={setActiveTab} />;
     }
   };
 
