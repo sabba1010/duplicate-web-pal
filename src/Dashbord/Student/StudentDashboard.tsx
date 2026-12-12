@@ -13,6 +13,7 @@ import { StudentCalendarView } from "./views/StudentCalendarView";
 import { StudentCommunityView } from "./views/StudentCommunityView";
 import { StudentResourcesView } from "./views/StudentResourcesView";
 import { StudentSettingsView } from "./views/StudentSettingsView";
+import { StudentExtensionView } from "./views/StudentExtensionView";
 import { StudentHeader } from "./StudentHeader";
 
 export function StudentDashboard() {
@@ -66,6 +67,7 @@ export function StudentDashboard() {
       case "Dashboard":     return <StudentHomeView onNavigate={setActiveTab} />;
       case "Opportunities": return <StudentOpportunitiesView />;
       case "Saved":         return <StudentSavedView />;
+      case "Extension":     return <StudentExtensionView />;
       case "Shared":        return <StudentSharedView />;
       case "Applications":  return <StudentApplicationsView />;
       case "Calendar":      return <StudentCalendarView />;

@@ -9,6 +9,7 @@ import {
   BookOpen,
   Settings,
   UserCheck,
+  Chrome,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
@@ -19,6 +20,7 @@ export type TabType =
   | "Dashboard"
   | "Opportunities"
   | "Saved"
+  | "Extension"
   | "Shared"
   | "Calendar"
   | "Applications"
@@ -82,6 +84,7 @@ export function StudentSidebar({ activeTab, setActiveTab }: StudentSidebarProps)
     { id: "Dashboard", label: "Dashboard", icon: LayoutGrid },
     { id: "Opportunities", label: "Opportunities", icon: Search },
     { id: "Saved", label: "Saved", icon: Heart, badge: savedCount !== "0" ? savedCount : undefined },
+    { id: "Extension", label: "Extension", icon: Chrome },
     { id: "Shared", label: "Shared", icon: Share2 },
     { id: "Calendar", label: "Calendar", icon: CalendarIcon, badge: calendarCount !== "0" ? calendarCount : undefined },
     { id: "Applications", label: "Applications", icon: FileText, badge: appliedCount !== "0" ? appliedCount : undefined },

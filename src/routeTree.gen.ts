@@ -17,6 +17,7 @@ import { Route as MeetTheTeamRouteImport } from './routes/meet-the-team'
 import { Route as MentorRouteImport } from './routes/mentor'
 import { Route as MentorshipProgramRouteImport } from './routes/mentorship-program'
 import { Route as PartnersRouteImport } from './routes/partners'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SocialScienceExcellenceRouteImport } from './routes/social-science-excellence'
 
@@ -60,6 +61,11 @@ const PartnersRoute = PartnersRouteImport.update({
   path: '/partners',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/mentor': typeof MentorRoute
   '/mentorship-program': typeof MentorshipProgramRoute
   '/partners': typeof PartnersRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/social-science-excellence': typeof SocialScienceExcellenceRoute
 }
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/mentor': typeof MentorRoute
   '/mentorship-program': typeof MentorshipProgramRoute
   '/partners': typeof PartnersRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/social-science-excellence': typeof SocialScienceExcellenceRoute
 }
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/mentor': typeof MentorRoute
   '/mentorship-program': typeof MentorshipProgramRoute
   '/partners': typeof PartnersRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/social-science-excellence': typeof SocialScienceExcellenceRoute
 }
@@ -119,6 +128,7 @@ export interface FileRouteTypes {
     | '/mentor'
     | '/mentorship-program'
     | '/partners'
+    | '/reset-password'
     | '/signup'
     | '/social-science-excellence'
   fileRoutesByTo: FileRoutesByTo
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
     | '/mentor'
     | '/mentorship-program'
     | '/partners'
+    | '/reset-password'
     | '/signup'
     | '/social-science-excellence'
   id:
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | '/mentor'
     | '/mentorship-program'
     | '/partners'
+    | '/reset-password'
     | '/signup'
     | '/social-science-excellence'
   fileRoutesById: FileRoutesById
@@ -156,6 +168,7 @@ export interface RootRouteChildren {
   MentorRoute: typeof MentorRoute
   MentorshipProgramRoute: typeof MentorshipProgramRoute
   PartnersRoute: typeof PartnersRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   SocialScienceExcellenceRoute: typeof SocialScienceExcellenceRoute
 }
@@ -218,6 +231,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartnersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
@@ -244,6 +264,7 @@ const rootRouteChildren: RootRouteChildren = {
   MentorRoute: MentorRoute,
   MentorshipProgramRoute: MentorshipProgramRoute,
   PartnersRoute: PartnersRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   SocialScienceExcellenceRoute: SocialScienceExcellenceRoute,
 }
