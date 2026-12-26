@@ -1,5 +1,11 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { MentorDashboard } from "../Dashbord/Mentor/MentorDashboard";
+import { lazy, Suspense } from "react";
+
+const MentorDashboard = lazy(() =>
+  import("../Dashbord/Mentor/MentorDashboard").then((m) => ({
+    default: m.MentorDashboard,
+  }))
+);
 
 export const Route = createFileRoute("/mentor")({
   head: () => ({
@@ -30,5 +36,9 @@ export const Route = createFileRoute("/mentor")({
 });
 
 export function MentorPage() {
-  return <MentorDashboard />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <MentorDashboard />
+    </Suspense>
+  );
 }

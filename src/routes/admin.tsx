@@ -1,5 +1,11 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { AdminDashboard } from "../Dashbord/Admin/AdminDashboard";
+import { lazy, Suspense } from "react";
+
+const AdminDashboard = lazy(() =>
+  import("../Dashbord/Admin/AdminDashboard").then((m) => ({
+    default: m.AdminDashboard,
+  }))
+);
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -30,5 +36,9 @@ export const Route = createFileRoute("/admin")({
 });
 
 export function AdminPage() {
-  return <AdminDashboard />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f8f9fa]" />}>
+      <AdminDashboard />
+    </Suspense>
+  );
 }

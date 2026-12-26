@@ -1,5 +1,11 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { StudentDashboard } from "../Dashbord/Student/StudentDashboard";
+import { lazy, Suspense } from "react";
+
+const StudentDashboard = lazy(() =>
+  import("../Dashbord/Student/StudentDashboard").then((m) => ({
+    default: m.StudentDashboard,
+  }))
+);
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -34,5 +40,9 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 export function DashboardPage() {
-  return <StudentDashboard />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <StudentDashboard />
+    </Suspense>
+  );
 }
