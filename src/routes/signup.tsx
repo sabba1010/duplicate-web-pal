@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navbar as Nav } from "../components/Navbar";
-import { UserCircle2, Mail, Lock, Eye, EyeOff, User, Sparkles, ArrowRight, CheckCircle2 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Mail, Lock, Eye, EyeOff, User, Sparkles, ArrowRight, CheckCircle2 } from "lucide-react";
+import { useState } from "react";
 import { API_BASE } from "../lib/api";
 
 export const Route = createFileRoute("/signup")({
@@ -34,7 +34,7 @@ function SignupForm() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
-  const [role, setRole] = useState<"student" | "mentor" | "admin">("student");
+  const [role, setRole] = useState<"student" | "mentor">("student");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -82,9 +82,7 @@ function SignupForm() {
       localStorage.setItem("goc_user", JSON.stringify(data.user));
 
       setTimeout(() => {
-        if (role === "admin") {
-          window.location.href = "/admin";
-        } else if (role === "mentor") {
+        if (role === "mentor") {
           window.location.href = "/mentor";
         } else {
           window.location.href = "/dashboard";
@@ -142,17 +140,16 @@ function SignupForm() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-ink/80 mb-1.5">
               Select Your Role
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {[
                 { id: "student", label: "🎓 Student" },
                 { id: "mentor", label: "👩‍🏫 Mentor" },
-                { id: "admin", label: "⚡ Admin" },
-              ].map((r) => (
+              ].map((r: { id: "student" | "mentor"; label: string }) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => {
-                    setRole(r.id as any);
+                    setRole(r.id);
                     setError("");
                   }}
                   className={`py-2 px-1 text-xs font-bold rounded-xl border transition-all cursor-pointer ${

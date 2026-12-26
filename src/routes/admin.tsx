@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { API_BASE } from "../lib/api";
 
 const AdminDashboard = lazy(() =>
   import("../Dashbord/Admin/AdminDashboard").then((m) => ({
@@ -17,18 +18,27 @@ export const Route = createFileRoute("/admin")({
       },
     ],
   }),
-  beforeLoad: () => {
+  beforeLoad: async () => {
     if (typeof window === 'undefined') return;
-    const stored = localStorage.getItem("goc_user");
-    if (stored) {
-      try {
-        const user = JSON.parse(stored);
-        if (user?.role === "mentor") throw redirect({ to: "/mentor" });
-        if (user?.role !== "admin") throw redirect({ to: "/dashboard" });
-      } catch (e: any) {
-        if (e?.isRedirect) throw e;
+    const token = localStorage.getItem("goc_token");
+    if (!token) {
+      throw redirect({ to: "/login" });
+    }
+
+    try {
+      const response = await fetch(`${API_BASE}/api/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Invalid session");
+
+      const data = await response.json();
+      if (data.user?.role !== "admin") {
+        throw redirect({ to: data.user?.role === "mentor" ? "/mentor" : "/dashboard" });
       }
-    } else {
+    } catch (error: any) {
+      if (error?.isRedirect) throw error;
+      localStorage.removeItem("goc_token");
+      localStorage.removeItem("goc_user");
       throw redirect({ to: "/login" });
     }
   },

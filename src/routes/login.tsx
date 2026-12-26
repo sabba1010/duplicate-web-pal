@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navbar as Nav } from "../components/Navbar";
-import { UserCircle2, Mail, Lock, Eye, EyeOff, Sparkles, ArrowRight } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { useState } from "react";
 import { API_BASE } from "../lib/api";
 
 export const Route = createFileRoute("/login")({
@@ -44,7 +44,6 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"student" | "admin" | "mentor">("student");
   const [error, setError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,21 +84,6 @@ function LoginForm() {
     }
   };
 
-  // Keep quick login for testing purposes without backend
-  const handleRoleQuickLogin = (selectedRole: "student" | "admin" | "mentor") => {
-    if (selectedRole === "admin") {
-      localStorage.setItem("goc_user", JSON.stringify({ name: "System Admin", username: "admin", email: "admin@test.com", role: "admin" }));
-      window.location.href = "/admin";
-    } else if (selectedRole === "mentor") {
-      localStorage.setItem("goc_user", JSON.stringify({ name: "Dr. Sarah (Mentor)", username: "mentor", email: "mentor@test.com", role: "mentor" }));
-      window.location.href = "/mentor";
-    } else {
-      localStorage.setItem("goc_user", JSON.stringify({ name: "Karla", username: "student", email: "student@test.com", role: "student" }));
-      window.location.href = "/dashboard";
-    }
-  };
-
-
   return (
     <div className="relative w-full max-w-md mx-auto">
       {/* Floating Coquette Stickers */}
@@ -137,38 +121,8 @@ function LoginForm() {
             Welcome Back, Bestie! 💗
           </h1>
           <p className="text-xs text-ink/70 mt-1">
-            Select your role or enter credentials (Pass: <code className="font-mono bg-pink-soft/60 px-1 py-0.5 rounded">123456</code>).
+            Enter your credentials to access your account.
           </p>
-
-          {/* Quick Multi-Role Demo Login Buttons */}
-          <div className="mt-4 p-3 rounded-2xl bg-pink-soft/40 border border-pink/30 text-left space-y-2">
-            <div className="text-[11px] text-pink-deep font-bold uppercase tracking-wider text-center">
-              Quick Role Login (Pass: 123456)
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={() => handleRoleQuickLogin("student")}
-                className="bg-[#e04f96] hover:bg-[#c73d7f] text-white text-[10px] font-bold py-2 rounded-xl shadow-xs transition-transform hover:scale-105 cursor-pointer text-center"
-              >
-                🎓 Student
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRoleQuickLogin("admin")}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold py-2 rounded-xl shadow-xs transition-transform hover:scale-105 cursor-pointer text-center"
-              >
-                ⚡ Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRoleQuickLogin("mentor")}
-                className="bg-teal-600 hover:bg-teal-700 text-white text-[10px] font-bold py-2 rounded-xl shadow-xs transition-transform hover:scale-105 cursor-pointer text-center"
-              >
-                👩‍🏫 Mentor
-              </button>
-            </div>
-          </div>
         </div>
 
         {error && (
@@ -179,35 +133,6 @@ function LoginForm() {
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
-          {/* Role Selection Dropdown */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-ink/80 mb-1">
-              Select Role
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(["student", "admin", "mentor"] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => {
-                    setRole(r);
-                    if (r === "student") setUsername("student");
-                    if (r === "admin") setUsername("admin");
-                    if (r === "mentor") setUsername("mentor");
-                    setError("");
-                  }}
-                  className={`py-2 px-1 text-xs font-bold rounded-xl border transition-all uppercase tracking-wider cursor-pointer ${
-                    role === r
-                      ? "bg-pink text-white border-pink shadow-xs"
-                      : "bg-white text-ink/70 border-pink-soft/60 hover:border-pink"
-                  }`}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Username Input */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-ink/80 mb-1.5">
@@ -225,7 +150,7 @@ function LoginForm() {
                   setUsername(e.target.value);
                   setError("");
                 }}
-                placeholder={role}
+                placeholder="Enter your email"
                 className="w-full rounded-xl border border-pink-soft bg-pink-soft/20 pl-10 pr-4 py-3 text-xs text-ink placeholder-ink/40 outline-none focus:border-pink focus:ring-2 focus:ring-pink/20 transition-all"
               />
             </div>
@@ -256,7 +181,7 @@ function LoginForm() {
                   setPassword(e.target.value);
                   setError("");
                 }}
-                placeholder="123456"
+                placeholder="Enter your password"
                 className="w-full rounded-xl border border-pink-soft bg-pink-soft/20 pl-10 pr-10 py-3 text-xs text-ink placeholder-ink/40 outline-none focus:border-pink focus:ring-2 focus:ring-pink/20 transition-all"
               />
               <button
@@ -294,27 +219,6 @@ function LoginForm() {
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
-
-        {/* Divider */}
-        <div className="relative my-6 text-center">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-ink/10" />
-          </div>
-          <span className="relative bg-white px-3 text-[10px] font-bold text-ink/50 uppercase tracking-wider">
-            Or continue with
-          </span>
-        </div>
-
-        {/* Social Logins */}
-        <div>
-          <button
-            type="button"
-            onClick={() => alert("Google Login")}
-            className="w-full flex items-center justify-center gap-2 rounded-xl border border-ink/15 bg-white py-2.5 text-xs font-bold text-ink hover:border-pink transition-colors shadow-sm"
-          >
-            <span className="text-base">🌐</span> Continue with Google
-          </button>
-        </div>
 
         {/* Footer Sign Up Link */}
         <p className="mt-7 text-center text-xs text-ink/75">
