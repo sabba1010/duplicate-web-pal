@@ -66,6 +66,7 @@ export function AdminExtensionView() {
   const [extConnected, setExtConnected] = useState(false);
   const [extAdminEmail, setExtAdminEmail] = useState("");
   const [extIsAdmin, setExtIsAdmin] = useState(false);
+  const [apiAvailable, setApiAvailable] = useState<boolean | null>(null);
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
@@ -92,6 +93,7 @@ export function AdminExtensionView() {
     }
     setLoading(true);
     setError("");
+    setApiAvailable(null);
     try {
       const [statusRes, usersRes] = await Promise.all([
         fetch(`${API_BASE}/api/extension/status`, {
@@ -111,10 +113,13 @@ export function AdminExtensionView() {
 
       const usersData = await usersRes.json().catch(() => ({}));
       if (!usersRes.ok) {
+        setApiAvailable(false);
         throw new Error(usersData.message || "Could not load Extension users");
       }
       setUsers(usersData.users || []);
+      setApiAvailable(true);
     } catch (err: any) {
+      setApiAvailable(false);
       setError(err.message || "Failed to sync with GOC Extension backend.");
     } finally {
       setLoading(false);
@@ -349,8 +354,20 @@ export function AdminExtensionView() {
               <h2 className="text-[22px] font-black text-slate-900 tracking-tight">
                 GOC Chrome Extension Management
               </h2>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Live API Connected
+              <span
+                className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                  apiAvailable === true
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : apiAvailable === false
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : "bg-slate-50 text-slate-600 border-slate-200"
+                }`}
+              >
+                {apiAvailable === true
+                  ? "API Reachable"
+                  : apiAvailable === false
+                    ? "API Unavailable"
+                    : "Checking API"}
               </span>
             </div>
             <p className="text-[13px] text-slate-500 font-semibold mt-1">
