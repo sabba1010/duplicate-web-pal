@@ -1,6 +1,13 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Navbar as Nav } from "../components/Navbar";
-import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  LoaderCircle,
+} from "lucide-react";
 import { useState } from "react";
 import { API_BASE } from "../lib/api";
 
@@ -41,13 +48,17 @@ function Logo({ className = "" }: { className?: string }) {
 }
 
 function LoginForm() {
+  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const cleanEmail = username.trim().toLowerCase();
 
     if (!cleanEmail || !password) {
@@ -55,11 +66,12 @@ function LoginForm() {
       return;
     }
 
+    setIsSubmitting(true);
     try {
       const res = await fetch(`${API_BASE}/api/users/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: cleanEmail, password })
+        body: JSON.stringify({ email: cleanEmail, password }),
       });
       const data = await res.json();
 
@@ -73,14 +85,16 @@ function LoginForm() {
 
       const userRole = data.user.role;
       if (userRole === "admin") {
-        window.location.href = "/admin";
+        await navigate({ to: "/admin" });
       } else if (userRole === "mentor") {
-        window.location.href = "/mentor";
+        await navigate({ to: "/mentor" });
       } else {
-        window.location.href = "/dashboard";
+        await navigate({ to: "/dashboard" });
       }
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -132,7 +146,11 @@ function LoginForm() {
         )}
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+        <form
+          onSubmit={handleSubmit}
+          className="mt-5 space-y-3.5"
+          aria-busy={isSubmitting}
+        >
           {/* Username Input */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-ink/80 mb-1.5">
@@ -145,6 +163,7 @@ function LoginForm() {
               <input
                 type="text"
                 required
+                disabled={isSubmitting}
                 value={username}
                 onChange={(e) => {
                   setUsername(e.target.value);
@@ -176,6 +195,7 @@ function LoginForm() {
               <input
                 type={showPassword ? "text" : "password"}
                 required
+                disabled={isSubmitting}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -186,6 +206,7 @@ function LoginForm() {
               />
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-ink/50 hover:text-pink transition-colors"
               >
@@ -213,10 +234,20 @@ function LoginForm() {
           {/* Submit Button */}
           <button
             type="submit"
-            className="w-full mt-2 flex items-center justify-center gap-2 rounded-xl bg-pink py-3 text-xs font-extrabold text-white shadow-lg hover:bg-pink-deep hover:shadow-pink/40 transition-all duration-300 uppercase tracking-wider transform hover:-translate-y-0.5 cursor-pointer"
+            disabled={isSubmitting}
+            className="w-full mt-2 flex items-center justify-center gap-2 rounded-xl bg-pink py-3 text-xs font-extrabold text-white shadow-lg hover:bg-pink-deep hover:shadow-pink/40 transition-all duration-300 uppercase tracking-wider transform hover:-translate-y-0.5 cursor-pointer disabled:cursor-wait disabled:opacity-70"
           >
-            <span>Log In</span>
-            <ArrowRight className="h-4 w-4" />
+            {isSubmitting ? (
+              <>
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+                <span>Signing you in...</span>
+              </>
+            ) : (
+              <>
+                <span>Log In</span>
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
           </button>
         </form>
 

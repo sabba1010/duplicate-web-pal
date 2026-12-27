@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { LoadingScreen } from "../components/LoadingScreen";
 
 const StudentDashboard = lazy(() =>
   import("../Dashbord/Student/StudentDashboard").then((m) => ({
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/dashboard")({
 
 export function DashboardPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<LoadingScreen message="Loading your dashboard..." />}>
       <StudentDashboard />
     </Suspense>
   );

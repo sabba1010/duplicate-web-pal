@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { API_BASE } from "../lib/api";
+import { LoadingScreen } from "../components/LoadingScreen";
 
 const AdminDashboard = lazy(() =>
   import("../Dashbord/Admin/AdminDashboard").then((m) => ({
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/admin")({
 
 export function AdminPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#f8f9fa]" />}>
+    <Suspense fallback={<LoadingScreen message="Loading the admin portal..." />}>
       <AdminDashboard />
     </Suspense>
   );

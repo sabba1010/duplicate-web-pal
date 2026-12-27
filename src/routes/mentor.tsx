@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { LoadingScreen } from "../components/LoadingScreen";
 
 const MentorDashboard = lazy(() =>
   import("../Dashbord/Mentor/MentorDashboard").then((m) => ({
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/mentor")({
 
 export function MentorPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<LoadingScreen message="Loading your mentor hub..." />}>
       <MentorDashboard />
     </Suspense>
   );
