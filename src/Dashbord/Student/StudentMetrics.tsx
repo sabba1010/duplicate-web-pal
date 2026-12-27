@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
 import { Search, Bookmark, FileText, Calendar as CalendarIcon } from "lucide-react";
 import { motion } from "framer-motion";
-import { API_BASE } from "../../lib/api";
+import {
+  useStudentDashboardOpportunities,
+  useStudentDashboardUser,
+} from "../../hooks/useStudentDashboardData";
 
 interface MetricCardProps {
   icon: React.ElementType;
@@ -30,63 +32,26 @@ function MetricCard({ icon: Icon, value, label, delay = 0 }: MetricCardProps) {
 }
 
 export function StudentMetrics() {
-  const [savedCount, setSavedCount] = useState(0);
-  const [appliedCount, setAppliedCount] = useState(0);
-  const [newThisWeek, setNewThisWeek] = useState(0);
-  const [upcomingDeadlines, setUpcomingDeadlines] = useState(0);
-
-  useEffect(() => {
-    const fetchMetrics = async () => {
-      try {
-        const token = localStorage.getItem("goc_token");
-
-        const [userRes, oppsRes] = await Promise.all([
-          fetch(`${API_BASE}/api/users/me`, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch(`${API_BASE}/api/opportunities`),
-        ]);
-
-        if (userRes.ok) {
-          const data = await userRes.json();
-          setSavedCount(data.user?.savedOpportunities?.length || 0);
-          setAppliedCount(data.user?.appliedOpportunities?.length || 0);
-        }
-
-        if (oppsRes.ok) {
-          const data = await oppsRes.json();
-          const opps: any[] = data.opportunities || [];
-
-          // Count opportunities published in the last 7 days
-          const oneWeekAgo = new Date();
-          oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-          const thisWeek = opps.filter(
-            (o) => o.status === "Published" && new Date(o.createdAt) >= oneWeekAgo
-          ).length;
-          setNewThisWeek(thisWeek);
-
-          // Count upcoming deadlines (within next 30 days)
-          const now = new Date();
-          const in30 = new Date();
-          in30.setDate(in30.getDate() + 30);
-          const deadlines = opps.filter((o) => {
-            if (!o.deadline || o.status !== "Published") return false;
-            const d = new Date(o.deadline);
-            return d >= now && d <= in30;
-          }).length;
-          setUpcomingDeadlines(deadlines);
-        }
-      } catch (err) {
-        console.error("Failed to load metrics", err);
-      }
-    };
-
-    fetchMetrics();
-
-    // Refresh when user data changes (e.g., after save/apply)
-    window.addEventListener("goc_user_updated", fetchMetrics);
-    return () => window.removeEventListener("goc_user_updated", fetchMetrics);
-  }, []);
+  const { data: user } = useStudentDashboardUser();
+  const { data: opportunities = [] } = useStudentDashboardOpportunities();
+  const now = new Date();
+  const oneWeekAgo = new Date(now);
+  oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+  const in30Days = new Date(now);
+  in30Days.setDate(in30Days.getDate() + 30);
+  const newThisWeek = opportunities.filter(
+    (opportunity) =>
+      opportunity.status === "Published" &&
+      opportunity.createdAt &&
+      new Date(opportunity.createdAt) >= oneWeekAgo
+  ).length;
+  const upcomingDeadlines = opportunities.filter((opportunity) => {
+    if (!opportunity.deadline || opportunity.status !== "Published") return false;
+    const deadline = new Date(opportunity.deadline);
+    return deadline >= now && deadline <= in30Days;
+  }).length;
+  const savedCount = user?.savedOpportunities?.length || 0;
+  const appliedCount = user?.appliedOpportunities?.length || 0;
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

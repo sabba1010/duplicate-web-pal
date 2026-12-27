@@ -1,73 +1,76 @@
-import { useState, useEffect } from "react";
-import { API_BASE } from "../../../lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Search } from "lucide-react";
 import { TabType } from "../StudentSidebar";
 import { StudentMetrics } from "../StudentMetrics";
 import { StudentOpportunities } from "../StudentOpportunities";
 import { StudentFeedAndCalendar } from "../StudentFeedAndCalendar";
+import { API_BASE } from "../../../lib/api";
+import {
+  studentDashboardUserQueryKey,
+  useStudentDashboardOpportunities,
+  useStudentDashboardUser,
+  type StudentDashboardUser,
+} from "../../../hooks/useStudentDashboardData";
 
 interface StudentHomeViewProps {
   onNavigate: (tab: TabType) => void;
 }
 
 export function StudentHomeView({ onNavigate }: StudentHomeViewProps) {
-  const [opportunities, setOpportunities] = useState<any[]>([]);
-  const [user, setUser] = useState<any>(null);
-
-  const fetchData = async () => {
-    try {
-      const token = localStorage.getItem("goc_token");
-      const [oppsRes, userRes] = await Promise.all([
-        fetch(`${API_BASE}/api/opportunities`),
-        fetch(`${API_BASE}/api/users/me`, {
-          headers: { Authorization: `Bearer ${token}` }
-        })
-      ]);
-
-      if (oppsRes.ok) {
-        const data = await oppsRes.json();
-        const mapped = data.opportunities
-          .filter((o: any) => o.status === "Published")
-          .map((o: any) => ({ ...o, id: o._id }))
-          .slice(0, 4); // Show only top 4
-        setOpportunities(mapped);
-      }
-
-      if (userRes.ok) {
-        const data = await userRes.json();
-        setUser(data.user);
-      }
-    } catch (error) {
-      console.error("Error fetching home data", error);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const savedIds = user?.savedOpportunities?.map((o: any) => o._id) || [];
+  const queryClient = useQueryClient();
+  const { data: user } = useStudentDashboardUser();
+  const { data: allOpportunities = [] } = useStudentDashboardOpportunities();
+  const opportunities = allOpportunities
+    .filter((opportunity) => opportunity.status === "Published")
+    .slice(0, 4)
+    .map((opportunity) => ({
+      ...opportunity,
+      id: opportunity._id,
+      title: opportunity.title || "",
+      category: opportunity.category || "General",
+      deadline: opportunity.deadline || "No deadline",
+      featured: Boolean(opportunity.featured),
+      tags: Array.isArray(opportunity.tags) ? opportunity.tags : [],
+      image: opportunity.image || "",
+    }));
+  const savedIds =
+    user?.savedOpportunities?.map((opportunity) =>
+      typeof opportunity === "string" ? opportunity : opportunity._id
+    ) || [];
 
   const toggleBookmark = async (id: string) => {
     if (!user) return;
     const isCurrentlySaved = savedIds.includes(id);
     const updatedSavedOpps = isCurrentlySaved
-      ? (user.savedOpportunities || []).filter((o: any) => (o._id || o) !== id)
+      ? (user.savedOpportunities || []).filter(
+          (opportunity) =>
+            (typeof opportunity === "string" ? opportunity : opportunity._id) !== id
+        )
       : [...(user.savedOpportunities || []), { _id: id }];
 
-    setUser((prev: any) => ({ ...prev, savedOpportunities: updatedSavedOpps }));
-    window.dispatchEvent(new Event("goc_user_updated"));
+    queryClient.setQueryData<StudentDashboardUser>(
+      studentDashboardUserQueryKey,
+      (previous) =>
+        previous
+          ? { ...previous, savedOpportunities: updatedSavedOpps }
+          : previous
+    );
 
     try {
       const token = localStorage.getItem("goc_token");
-      await fetch(`${API_BASE}/api/users/save-opportunity/${id}`, {
+      const response = await fetch(`${API_BASE}/api/users/save-opportunity/${id}`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
       });
+      if (!response.ok) throw new Error("Failed to update saved opportunities");
     } catch (err) {
       console.error("Failed to save", err);
-      fetchData();
+      void queryClient.invalidateQueries({
+        queryKey: studentDashboardUserQueryKey,
+      });
     }
+
+    window.dispatchEvent(new Event("goc_user_updated"));
   };
 
   return (

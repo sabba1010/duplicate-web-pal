@@ -9,6 +9,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { API_BASE } from "../lib/api";
 
 export const Route = createFileRoute("/login")({
@@ -49,6 +50,7 @@ function Logo({ className = "" }: { className?: string }) {
 
 function LoginForm() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -80,6 +82,7 @@ function LoginForm() {
       }
 
       setError("");
+      queryClient.clear();
       localStorage.setItem("goc_token", data.token);
       localStorage.setItem("goc_user", JSON.stringify(data.user));
 

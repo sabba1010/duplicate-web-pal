@@ -1,120 +1,83 @@
-import { useState, useEffect } from "react";
 import { FileText, Mail, ChevronRight, Bookmark } from "lucide-react";
 import { motion } from "framer-motion";
-import { API_BASE } from "../../lib/api";
+import {
+  useStudentDashboardOpportunities,
+  useStudentDashboardUser,
+} from "../../hooks/useStudentDashboardData";
 
 export function StudentFeedAndCalendar() {
-  const [deadlines, setDeadlines] = useState<
-    { month: string; day: string; title: string; daysLeft: string; urgent: boolean }[]
-  >([]);
-  const [pending, setPending] = useState<{ icon: React.ElementType; label: string }[]>([]);
-  const [calendarDays, setCalendarDays] = useState<
-    { day: number; hasEvent: boolean; isToday?: boolean }[]
-  >([]);
+  const { data: user } = useStudentDashboardUser();
+  const { data: opportunities = [], isSuccess } =
+    useStudentDashboardOpportunities();
+  const now = new Date();
+  const in30Days = new Date(now);
+  in30Days.setDate(in30Days.getDate() + 30);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const token = localStorage.getItem("goc_token");
+  const deadlines = opportunities
+    .filter((opportunity) => {
+      if (!opportunity.deadline || opportunity.status !== "Published") return false;
+      const deadline = new Date(opportunity.deadline);
+      return deadline >= now && deadline <= in30Days;
+    })
+    .sort(
+      (a, b) =>
+        new Date(a.deadline || 0).getTime() - new Date(b.deadline || 0).getTime()
+    )
+    .slice(0, 3)
+    .map((opportunity) => {
+      const deadline = new Date(opportunity.deadline || 0);
+      const daysLeft = Math.ceil(
+        (deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+      );
+      return {
+        month: deadline
+          .toLocaleString("default", { month: "short" })
+          .toUpperCase(),
+        day: String(deadline.getDate()).padStart(2, "0"),
+        title: opportunity.title || "",
+        daysLeft: daysLeft <= 1 ? "Due today!" : `${daysLeft} days left`,
+        urgent: daysLeft <= 7,
+      };
+    });
 
-        const [oppsRes, userRes] = await Promise.all([
-          fetch(`${API_BASE}/api/opportunities`),
-          fetch(`${API_BASE}/api/users/me`, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-        ]);
+  const savedCount = user?.savedOpportunities?.length || 0;
+  const appliedCount = user?.appliedOpportunities?.length || 0;
+  const pending: { icon: React.ElementType; label: string }[] = [];
+  if (appliedCount > 0)
+    pending.push({
+      icon: FileText,
+      label: `${appliedCount} application${appliedCount !== 1 ? "s" : ""} submitted`,
+    });
+  if (savedCount > 0)
+    pending.push({
+      icon: Bookmark,
+      label: `${savedCount} saved opportunit${savedCount !== 1 ? "ies" : "y"} to review`,
+    });
+  if (user && pending.length === 0)
+    pending.push({
+      icon: Mail,
+      label: "No pending actions — you're all caught up!",
+    });
 
-        const now = new Date();
-        const in30Days = new Date();
-        in30Days.setDate(now.getDate() + 30);
-
-        if (oppsRes.ok) {
-          const data = await oppsRes.json();
-          const opps: any[] = data.opportunities || [];
-
-          // Build deadline list from published opportunities with upcoming deadlines
-          const upcomingOpps = opps
-            .filter((o) => {
-              if (!o.deadline || o.status !== "Published") return false;
-              const d = new Date(o.deadline);
-              return d >= now && d <= in30Days;
-            })
-            .sort(
-              (a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
-            )
-            .slice(0, 3);
-
-          const formatted = upcomingOpps.map((o) => {
-            const d = new Date(o.deadline);
-            const diffDays = Math.ceil(
-              (d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
-            );
-            const monthStr = d
-              .toLocaleString("default", { month: "short" })
-              .toUpperCase();
-            const dayStr = String(d.getDate()).padStart(2, "0");
-            return {
-              month: monthStr,
-              day: dayStr,
-              title: o.title,
-              daysLeft: diffDays <= 1 ? "Due today!" : `${diffDays} days left`,
-              urgent: diffDays <= 7,
-            };
-          });
-
-          setDeadlines(formatted);
-
-          // Build mini calendar: current week
-          const today = now.getDate();
-          const todayDay = now.getDay(); // 0=Sun
-          // Show 7 days starting from start of this week (Sun)
-          const weekStart = new Date(now);
-          weekStart.setDate(now.getDate() - todayDay);
-
-          const days: { day: number; hasEvent: boolean; isToday?: boolean }[] = [];
-          const deadlineDays = new Set(
-            opps
-              .filter((o) => o.deadline && o.status === "Published")
-              .map((o) => new Date(o.deadline).getDate())
-          );
-
-          for (let i = 0; i < 7; i++) {
-            const d = new Date(weekStart);
-            d.setDate(weekStart.getDate() + i);
-            days.push({
-              day: d.getDate(),
-              isToday: d.getDate() === today && d.getMonth() === now.getMonth(),
-              hasEvent: deadlineDays.has(d.getDate()),
-            });
-          }
-          setCalendarDays(days);
-        }
-
-        if (userRes.ok) {
-          const data = await userRes.json();
-          const user = data.user;
-          const savedCount = user?.savedOpportunities?.length || 0;
-          const appliedCount = user?.appliedOpportunities?.length || 0;
-
-          const pendingItems: { icon: React.ElementType; label: string }[] = [];
-          if (appliedCount > 0)
-            pendingItems.push({ icon: FileText, label: `${appliedCount} application${appliedCount !== 1 ? "s" : ""} submitted` });
-          if (savedCount > 0)
-            pendingItems.push({ icon: Bookmark, label: `${savedCount} saved opportunit${savedCount !== 1 ? "ies" : "y"} to review` });
-          if (pendingItems.length === 0)
-            pendingItems.push({ icon: Mail, label: "No pending actions — you're all caught up!" });
-
-          setPending(pendingItems);
-        }
-      } catch (err) {
-        console.error("Failed to load feed data", err);
-      }
-    };
-
-    fetchData();
-    window.addEventListener("goc_user_updated", fetchData);
-    return () => window.removeEventListener("goc_user_updated", fetchData);
-  }, []);
+  const today = now.getDate();
+  const weekStart = new Date(now);
+  weekStart.setDate(now.getDate() - now.getDay());
+  const deadlineDays = new Set(
+    opportunities
+      .filter((opportunity) => opportunity.deadline && opportunity.status === "Published")
+      .map((opportunity) => new Date(opportunity.deadline!).getDate())
+  );
+  const calendarDays = isSuccess
+    ? Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(weekStart);
+        day.setDate(weekStart.getDate() + index);
+        return {
+          day: day.getDate(),
+          isToday: day.getDate() === today && day.getMonth() === now.getMonth(),
+          hasEvent: deadlineDays.has(day.getDate()),
+        };
+      })
+    : [];
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

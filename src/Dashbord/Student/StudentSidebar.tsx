@@ -43,29 +43,14 @@ export function StudentSidebar({ activeTab, setActiveTab }: StudentSidebarProps)
       try {
         const token = localStorage.getItem("goc_token");
         if (!token) return;
-        const res = await fetch(`${API_BASE}/api/users/reminders`, {
+        const res = await fetch(`${API_BASE}/api/users/reminders?summary=true`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
           const data = await res.json();
-          setSavedCount((data.savedOpportunities?.length || 0).toString());
-          setAppliedCount((data.appliedOpportunities?.length || 0).toString());
-
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-
-          let count = 0;
-          if (data.reminders) {
-            count += data.reminders.filter((r: any) => new Date(r.date) >= today && !r.isCompleted).length;
-          }
-          if (data.savedOpportunities) {
-            count += data.savedOpportunities.filter((o: any) => o.deadline && new Date(o.deadline) >= today).length;
-          }
-          if (data.appliedOpportunities) {
-            count += data.appliedOpportunities.filter((o: any) => o.deadline && new Date(o.deadline) >= today).length;
-          }
-
-          setCalendarCount(count > 0 ? count.toString() : "0");
+          setSavedCount((data.savedCount || 0).toString());
+          setAppliedCount((data.appliedCount || 0).toString());
+          setCalendarCount((data.calendarCount || 0).toString());
         }
       } catch (err) {
         console.error("Failed to load user sidebar counts", err);

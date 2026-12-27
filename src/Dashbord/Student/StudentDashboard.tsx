@@ -15,8 +15,11 @@ import { StudentResourcesView } from "./views/StudentResourcesView";
 import { StudentSettingsView } from "./views/StudentSettingsView";
 import { StudentExtensionView } from "./views/StudentExtensionView";
 import { StudentHeader } from "./StudentHeader";
+import { useQueryClient } from "@tanstack/react-query";
+import { studentDashboardUserQueryKey } from "../../hooks/useStudentDashboardData";
 
 export function StudentDashboard() {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<{ name: string; username: string } | null>(null);
       const [activeTab, setActiveTabState] = useState<TabType>("Dashboard");
 
@@ -63,6 +66,18 @@ export function StudentDashboard() {
       window.removeEventListener("goc_user_updated", loadUser);
     };
   }, []);
+
+  useEffect(() => {
+    const refreshDashboardUser = () => {
+      void queryClient.invalidateQueries({
+        queryKey: studentDashboardUserQueryKey,
+      });
+    };
+
+    window.addEventListener("goc_user_updated", refreshDashboardUser);
+    return () =>
+      window.removeEventListener("goc_user_updated", refreshDashboardUser);
+  }, [queryClient]);
 
   const handleLogout = () => {
     localStorage.removeItem("goc_user");

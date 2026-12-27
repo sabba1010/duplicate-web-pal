@@ -250,9 +250,16 @@ export function MentorDashboard() {
 
       setHasToken(true);
       try {
-        const res = await fetch(`${API_BASE}/api/users/me`, {
+        const profileRequest = fetch(`${API_BASE}/api/users/me`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        const sessionsRequest = fetch(
+          `${API_BASE}/api/mentorship/my-sessions`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+        const res = await profileRequest;
         if (res.ok) {
           const data = await res.json();
           if (data.user) {
@@ -300,9 +307,7 @@ export function MentorDashboard() {
         }
 
         // Also fetch pending mentorship session request count & live capacity usage
-        const sessRes = await fetch(`${API_BASE}/api/mentorship/my-sessions`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const sessRes = await sessionsRequest;
         if (sessRes.ok) {
           const sessData = await sessRes.json();
           const pending = (sessData.sessions || []).filter(

@@ -34,16 +34,13 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
     const fetchMemberCount = async () => {
       try {
         const token = localStorage.getItem("goc_token");
-        const res = await fetch(`${API_BASE}/api/users`, {
+        const res = await fetch(`${API_BASE}/api/users?summary=true`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json();
         if (res.ok) {
           setMemberCount(data.count.toString());
-          const mentorsTotal = (data.users || []).filter(
-            (u: any) => u.role === "mentor"
-          ).length;
-          setMentorCount(mentorsTotal.toString());
+          setMentorCount(data.mentorsCount.toString());
         }
       } catch (err) {
         setMemberCount("0");
@@ -53,7 +50,7 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
     
     const fetchOpportunityCount = async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/opportunities`);
+        const res = await fetch(`${API_BASE}/api/opportunities?countOnly=true`);
         const data = await res.json();
         if (res.ok) {
           setOpportunityCount(data.count.toString());
@@ -66,12 +63,12 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
     const fetchSubmissionCount = async () => {
       try {
         const token = localStorage.getItem("goc_token");
-        const res = await fetch(`${API_BASE}/api/users/submissions`, {
+        const res = await fetch(`${API_BASE}/api/users/submissions?countOnly=true`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json();
         if (res.ok) {
-          setSubmissionCount((data.submissions?.length || 0).toString());
+          setSubmissionCount((data.count || 0).toString());
         }
       } catch (err) {
         setSubmissionCount("0");
@@ -81,12 +78,12 @@ export function AdminSidebar({ activeTab, setActiveTab }: AdminSidebarProps) {
     const fetchReportCount = async () => {
       try {
         const token = localStorage.getItem("goc_token");
-        const res = await fetch(`${API_BASE}/api/admin/chat/reports?status=Pending`, {
+        const res = await fetch(`${API_BASE}/api/admin/chat/reports?status=Pending&countOnly=true`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json();
-        if (res.ok && Array.isArray(data)) {
-          setPendingReportCount(data.length.toString());
+        if (res.ok) {
+          setPendingReportCount((data.count || 0).toString());
         }
       } catch (err) {
         setPendingReportCount("0");
