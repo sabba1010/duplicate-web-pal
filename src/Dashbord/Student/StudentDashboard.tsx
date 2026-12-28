@@ -61,9 +61,17 @@ export function StudentDashboard() {
 
     loadUser();
 
+    const handleNavigateSettings = (e: any) => {
+      if (e.detail) {
+        setActiveTab(e.detail);
+      }
+    };
+
     window.addEventListener("goc_user_updated", loadUser);
+    window.addEventListener("goc_navigate_settings", handleNavigateSettings);
     return () => {
       window.removeEventListener("goc_user_updated", loadUser);
+      window.removeEventListener("goc_navigate_settings", handleNavigateSettings);
     };
   }, []);
 

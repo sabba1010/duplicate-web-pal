@@ -14,6 +14,7 @@ export function StudentHeader({ user, onLogout }: StudentHeaderProps) {
   const [extensionOn, setExtensionOn] = useState(true);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showPopover, setShowPopover] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
 
   const fetchNotifications = async () => {
     try {
@@ -229,18 +230,64 @@ export function StudentHeader({ user, onLogout }: StudentHeaderProps) {
         </div>
 
         {/* Avatar */}
-        <button className="w-[34px] h-[34px] rounded-full bg-[#fde8f1] text-[#f14f98] font-bold text-[15px] flex items-center justify-center hover:brightness-95 transition-all cursor-pointer">
-          {user?.name?.[0] || "K"}
-        </button>
+        <div className="relative">
+          <button
+            onClick={() => setShowProfileMenu(!showProfileMenu)}
+            className="w-[34px] h-[34px] rounded-full bg-[#fde8f1] text-[#f14f98] font-bold text-[15px] flex items-center justify-center hover:brightness-95 transition-all cursor-pointer"
+            title="Profile Menu"
+          >
+            {user?.name?.[0] || "K"}
+          </button>
+
+          {/* Profile Dropdown Menu */}
+          <AnimatePresence>
+            {showProfileMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowProfileMenu(false)} />
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                  className="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-xl border border-[#f1e4e9] z-50 overflow-hidden py-1"
+                >
+                  <div className="px-4 py-2 border-b border-[#f9f0f5]">
+                    <p className="text-xs font-black text-[#2a2026] truncate">{user?.name || "Student"}</p>
+                    <p className="text-[10px] text-[#8b7e85] truncate">@{user?.username || "user"}</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      window.dispatchEvent(new CustomEvent("goc_navigate_settings", { detail: "Settings" }));
+                    }}
+                    className="w-full text-left px-4 py-2 text-xs font-bold text-gray-700 hover:bg-[#fff7fa] hover:text-[#f14f98] transition-colors"
+                  >
+                    Settings & Profile
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      onLogout();
+                    }}
+                    className="w-full text-left px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+                  >
+                    Log out
+                  </button>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* More */}
-        <button 
-          onClick={onLogout}
-          className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-[#8b7e85] text-base hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
-          title="Logout"
-        >
-          <MoreVertical className="h-[18px] w-[18px]" />
-        </button>
+        <div className="relative">
+          <button
+            onClick={onLogout}
+            className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-[#8b7e85] text-base hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
+            title="Logout"
+          >
+            <MoreVertical className="h-[18px] w-[18px]" />
+          </button>
+        </div>
       </div>
     </div>
   );
