@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { API_BASE } from "../lib/api";
+import gocLogo from "../Assets/logo.png";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -118,20 +119,12 @@ function LoginForm() {
       <div className="relative rounded-3xl bg-white/80 backdrop-blur-xl p-8 sm:p-10 border border-pink/30 shadow-2xl">
         {/* Header Branding */}
         <div className="text-center">
-          <div className="relative inline-block mb-3">
-            <div className="absolute -top-6 left-1 text-pink-deep">
-              <svg width="40" height="30" viewBox="0 0 48 36" fill="currentColor">
-                <path d="M24 2L2 14L24 26L46 14L24 2Z" fill="#e05297" />
-                <path
-                  d="M10 18.5V26.5C10 29.5 16.3 32 24 32C31.7 32 38 29.5 38 26.5V18.5"
-                  stroke="#e05297"
-                  strokeWidth="3"
-                  fill="none"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
-            <Logo className="text-3xl" />
+          <div className="mb-3">
+            <img
+              src={gocLogo}
+              alt="Girls On Campus"
+              className="mx-auto h-16 w-16 object-contain"
+            />
           </div>
 
           <h1 className="text-2xl font-extrabold text-[#1e1b4b] mt-2">
