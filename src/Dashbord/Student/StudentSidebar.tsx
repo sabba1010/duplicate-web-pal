@@ -10,10 +10,15 @@ import {
   Settings,
   UserCheck,
   Chrome,
+  Copy,
+  Check,
+  X,
+  Sparkles,
+  MessageCircle,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useState, useEffect, useCallback } from "react";
 import { API_BASE } from "../../lib/api";
 
 export type TabType =
@@ -37,6 +42,28 @@ export function StudentSidebar({ activeTab, setActiveTab }: StudentSidebarProps)
   const [savedCount, setSavedCount] = useState<string>("0");
   const [appliedCount, setAppliedCount] = useState<string>("0");
   const [calendarCount, setCalendarCount] = useState<string>("0");
+  const [isInviting, setIsInviting] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  // Get user referral info if logged in
+  const user = (() => {
+    try {
+      const u = localStorage.getItem("goc_user");
+      return u ? JSON.parse(u) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const inviteLink = typeof window !== "undefined"
+    ? `${window.location.origin}/signup${user?.username ? `?ref=${user.username}` : ""}`
+    : "https://girlsoncampus.org/signup";
+
+  const handleCopyLink = useCallback(() => {
+    navigator.clipboard.writeText(inviteLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  }, [inviteLink]);
 
   useEffect(() => {
     const fetchCounts = async () => {
@@ -154,9 +181,54 @@ export function StudentSidebar({ activeTab, setActiveTab }: StudentSidebarProps)
         <p className="text-[11px] text-gray-500 mt-1 mb-3 leading-tight">
           More girls, more opportunities.
         </p>
-        <button className="w-full bg-[#e04f96] hover:bg-[#c43d83] text-white text-xs font-bold py-2 rounded-xl shadow-sm transition-colors cursor-pointer">
+
+        {/* Invite button */}
+        <button
+          onClick={() => setIsInviting(true)}
+          className="w-full bg-[#e04f96] hover:bg-[#c43d83] text-white text-xs font-bold py-2 rounded-xl shadow-sm transition-colors cursor-pointer"
+        >
           Invite now
         </button>
+
+        {/* Invite Modal */}
+        <AnimatePresence>
+          {isInviting && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            >
+              <motion.div
+                initial={{ scale: 0.95 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0.95 }}
+                className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-pink-100 relative"
+              >
+                <button
+                  onClick={() => setIsInviting(false)}
+                  className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+                <h3 className="font-bold text-lg text-[#2d1b28] mb-2">Invite Friends</h3>
+                <p className="text-xs text-gray-500 mb-6">Share your unique link below:</p>
+
+                <div className="flex items-center gap-2 mb-6 p-3 bg-pink-50 rounded-xl border border-pink-100">
+                  <span className="text-[10px] text-pink-deep truncate font-mono flex-1">
+                    {inviteLink}
+                  </span>
+                  <button
+                    onClick={handleCopyLink}
+                    className="p-1.5 hover:bg-white rounded-lg transition-colors text-pink-deep"
+                  >
+                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Mentor login */}
