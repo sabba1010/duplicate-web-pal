@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { API_BASE } from "../../lib/api";
 import { getSocket } from "../../lib/socket";
 import { toast } from "sonner";
+import gocLogo from "../../Assets/logo.png";
 
 interface StudentHeaderProps {
   user: { name: string; username: string } | null;
@@ -128,9 +129,12 @@ export function StudentHeader({ user, onLogout }: StudentHeaderProps) {
   return (
     <div className="pt-[18px] pb-4 px-[22px] mb-[18px] border-b border-gray-100 flex items-center justify-between gap-3 flex-wrap relative">
       {/* Left side */}
-      <div className="flex flex-col">
-        <h2 className="text-base font-extrabold text-[#cf3478]">GOC Extension</h2>
-        <p className="text-[11.5px] text-[#8b7e85] font-semibold">Opportunities. Community. Growth.</p>
+      <div className="flex items-center gap-2.5">
+        <img src={gocLogo} alt="Girls On Campus logo" className="h-10 w-10 object-contain" />
+        <div className="flex flex-col">
+          <h2 className="text-base font-extrabold text-[#cf3478]">GOC Extension</h2>
+          <p className="text-[11.5px] text-[#8b7e85] font-semibold">Opportunities. Community. Growth.</p>
+        </div>
       </div>
 
       {/* Right side */}

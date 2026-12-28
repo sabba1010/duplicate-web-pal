@@ -20,6 +20,7 @@ import { Link } from "@tanstack/react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useCallback } from "react";
 import { API_BASE } from "../../lib/api";
+import gocLogo from "../../Assets/logo.png";
 
 export type TabType =
   | "Dashboard"
@@ -110,11 +111,8 @@ export function StudentSidebar({ activeTab, setActiveTab }: StudentSidebarProps)
     <aside className="xl:sticky xl:top-4 xl:h-[calc(100vh-2rem)] bg-white rounded-[18px] p-[20px_14px] border border-pink-100 shadow-sm flex flex-col justify-between overflow-y-auto z-20">
       <div>
         {/* Logo */}
-        <Link to="/" className="flex flex-col items-start mb-8 px-1 cursor-pointer group">
-          <div className="flex items-center gap-1">
-            <span className="font-bold text-2xl text-[#d63384] tracking-tight italic">goc</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#d63384] mt-0.5" />
-          </div>
+        <Link to="/" className="flex items-center gap-2 mb-8 px-1 cursor-pointer group">
+          <img src={gocLogo} alt="Girls On Campus logo" className="h-10 w-10 shrink-0 object-contain" />
           <span className="text-[9px] text-gray-400 font-semibold tracking-widest uppercase">
             girls on campus
           </span>
