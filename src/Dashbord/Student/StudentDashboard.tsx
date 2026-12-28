@@ -34,6 +34,10 @@ export function StudentDashboard() {
           setActiveTabState("Resources");
           return;
         }
+      if (params.get("tab") === "Shared") {
+        setActiveTabState("Shared");
+        return;
+      }
       const saved = localStorage.getItem("goc_student_tab") as TabType | null;
       if (saved) {
         setActiveTabState(saved);

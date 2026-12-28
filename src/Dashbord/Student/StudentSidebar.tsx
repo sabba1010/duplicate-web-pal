@@ -55,8 +55,9 @@ export function StudentSidebar({ activeTab, setActiveTab }: StudentSidebarProps)
     }
   })();
 
+  const referralCode = user?.username || "";
   const inviteLink = typeof window !== "undefined"
-    ? `${window.location.origin}/signup${user?.username ? `?ref=${user.username}` : ""}`
+    ? `${window.location.origin}/signup${referralCode ? `?ref=${encodeURIComponent(referralCode)}` : ""}`
     : "https://girlsoncampus.org/signup";
 
   const handleCopyLink = useCallback(() => {
@@ -212,7 +213,8 @@ export function StudentSidebar({ activeTab, setActiveTab }: StudentSidebarProps)
                   <X className="h-5 w-5" />
                 </button>
                 <h3 className="font-bold text-lg text-[#2d1b28] mb-2">Invite Friends</h3>
-                <p className="text-xs text-gray-500 mb-6">Share your unique link below:</p>
+                <p className="text-xs text-gray-500 mb-2">Your referral code: <strong>{referralCode || "Sign in to get your code"}</strong></p>
+                <p className="text-xs text-gray-500 mb-4">Share your unique link below:</p>
 
                 <div className="flex items-center gap-2 mb-6 p-3 bg-pink-50 rounded-xl border border-pink-100">
                   <span className="text-[10px] text-pink-deep truncate font-mono flex-1">

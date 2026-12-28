@@ -252,6 +252,7 @@ export function AdminMembersView() {
                   <th className="px-6 py-4">Role</th>
                   <th className="px-6 py-4">Subscribed Package</th>
                   <th className="px-6 py-4">Account Status</th>
+                  <th className="px-6 py-4">Referred By</th>
                   <th className="px-6 py-4">Joined Date</th>
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
@@ -389,6 +390,13 @@ export function AdminMembersView() {
                         )}
                       </td>
 
+                      {/* Referral attribution */}
+                      <td className="px-6 py-4 text-[11px] text-[#6b7280] font-semibold">
+                        {member.referredBy?.name
+                          ? <>{member.referredBy.name}<div className="text-[10px] text-gray-400">Code: {member.referredByCode || member.referredBy.username}</div></>
+                          : <span className="text-gray-400">—</span>}
+                      </td>
+
                       {/* Joined Date */}
                       <td className="px-6 py-4 text-[#6b7280] text-[12px] font-bold">
                         {new Date(member.createdAt).toLocaleDateString()}
@@ -419,7 +427,7 @@ export function AdminMembersView() {
                 })}
                 {filtered.length === 0 && !loading && (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-[#6b7280] font-semibold">
+                    <td colSpan={7} className="p-8 text-center text-[#6b7280] font-semibold">
                       No members match the selected filter or search query.
                     </td>
                   </tr>

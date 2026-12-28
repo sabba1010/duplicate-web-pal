@@ -31,12 +31,21 @@ function Logo({ className = "" }: { className?: string }) {
 }
 
 function SignupForm() {
+  const roles = [
+    { id: "student", label: "🎓 Student" },
+    { id: "mentor", label: "👩‍🏫 Mentor" },
+  ] as const;
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [role, setRole] = useState<"student" | "mentor">("student");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [referralCode] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : (new URLSearchParams(window.location.search).get("ref") || "").trim().toLowerCase()
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(true);
   const [error, setError] = useState("");
@@ -69,6 +78,7 @@ function SignupForm() {
           email: email.trim(),
           password,
           role,
+          referralCode,
         })
       });
       const data = await res.json();
@@ -85,7 +95,8 @@ function SignupForm() {
         if (role === "mentor") {
           window.location.href = "/mentor";
         } else {
-          window.location.href = "/dashboard";
+          const sharedOpportunity = new URLSearchParams(window.location.search).has("opportunity");
+          window.location.href = sharedOpportunity ? "/dashboard?tab=Shared" : "/dashboard";
         }
       }, 1200);
     } catch (err: any) {
@@ -141,10 +152,7 @@ function SignupForm() {
               Select Your Role
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: "student", label: "🎓 Student" },
-                { id: "mentor", label: "👩‍🏫 Mentor" },
-              ].map((r: { id: "student" | "mentor"; label: string }) => (
+              {roles.map((r) => (
                 <button
                   key={r.id}
                   type="button"
@@ -223,6 +231,21 @@ function SignupForm() {
               />
             </div>
           </div>
+
+          {referralCode && (
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink/80 mb-1">
+                Referral Code
+              </label>
+              <input
+                type="text"
+                value={referralCode}
+                readOnly
+                className="w-full rounded-xl border border-pink-soft bg-pink-soft/20 px-4 py-2.5 text-xs text-ink outline-none"
+              />
+              <p className="mt-1 text-[10px] text-ink/60">You were invited by a Girls On Campus member.</p>
+            </div>
+          )}
 
           {/* Password & Confirm Password */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

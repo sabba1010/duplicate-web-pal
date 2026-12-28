@@ -7,6 +7,8 @@ import { PaginationBar, paginateList } from "../../../components/ui/PaginationBa
 export function AdminOpportunitiesView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [opportunities, setOpportunities] = useState<any[]>([]);
+  const [shares, setShares] = useState<any[]>([]);
+  const [sharesError, setSharesError] = useState("");
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -49,6 +51,20 @@ export function AdminOpportunitiesView() {
 
   useEffect(() => {
     fetchOpportunities();
+    const fetchShares = async () => {
+      try {
+        const token = localStorage.getItem("goc_token");
+        const response = await fetch(`${API_BASE}/api/users/admin/opportunity-shares`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Failed to load opportunity shares");
+        setShares(data.shares || []);
+      } catch (err) {
+        setSharesError(err instanceof Error ? err.message : "Failed to load opportunity shares");
+      }
+    };
+    void fetchShares();
   }, []);
 
   const openAddModal = () => {
@@ -220,6 +236,43 @@ export function AdminOpportunitiesView() {
       </div>
 
       <div className="flex-1 overflow-auto">
+        <section className="p-6 border-b border-slate-100">
+          <div className="mb-3">
+            <h3 className="text-sm font-bold text-slate-900">Opportunity shares</h3>
+            <p className="text-xs text-slate-500 mt-1">Student-to-friend shares recorded by the platform.</p>
+          </div>
+          {sharesError ? (
+            <p className="text-xs font-semibold text-rose-600">{sharesError}</p>
+          ) : shares.length === 0 ? (
+            <p className="text-xs text-slate-400">No opportunity shares have been recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs whitespace-nowrap">
+                <thead className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                  <tr>
+                    <th className="py-2 pr-4">Opportunity</th>
+                    <th className="py-2 pr-4">Shared by</th>
+                    <th className="py-2 pr-4">Recipient email</th>
+                    <th className="py-2 pr-4">Note</th>
+                    <th className="py-2">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {shares.map((share) => (
+                    <tr key={share._id}>
+                      <td className="py-2 pr-4 font-semibold text-slate-800">{share.opportunity?.title || "Opportunity removed"}</td>
+                      <td className="py-2 pr-4 text-slate-600">{share.sender?.name || share.sender?.username || "Account removed"}</td>
+                      <td className="py-2 pr-4 text-slate-600">{share.recipientEmail}</td>
+                      <td className="py-2 pr-4 text-slate-500 max-w-56 truncate">{share.notes || "—"}</td>
+                      <td className="py-2 text-slate-500">{new Date(share.sharedAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
         {loading ? (
           <div className="p-10 text-center text-slate-500">Loading opportunities...</div>
         ) : (
