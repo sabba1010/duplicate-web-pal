@@ -230,16 +230,27 @@ export function StudentHeader({ user, onLogout }: StudentHeaderProps) {
         </div>
 
         {/* Avatar */}
+        <button
+          onClick={() => {
+            window.dispatchEvent(new CustomEvent("goc_navigate_settings", { detail: "Settings" }));
+          }}
+          className="w-[34px] h-[34px] rounded-full bg-[#fde8f1] text-[#f14f98] font-bold text-[15px] flex items-center justify-center hover:brightness-95 transition-all cursor-pointer"
+          title="View Profile"
+        >
+          {user?.name?.[0] || "K"}
+        </button>
+
+        {/* More Options (Three Dots) */}
         <div className="relative">
           <button
             onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="w-[34px] h-[34px] rounded-full bg-[#fde8f1] text-[#f14f98] font-bold text-[15px] flex items-center justify-center hover:brightness-95 transition-all cursor-pointer"
-            title="Profile Menu"
+            className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-[#8b7e85] text-base hover:bg-[#fff7fa] hover:text-[#f14f98] transition-colors cursor-pointer"
+            title="More Options"
           >
-            {user?.name?.[0] || "K"}
+            <MoreVertical className="h-[18px] w-[18px]" />
           </button>
 
-          {/* Profile Dropdown Menu */}
+          {/* More Options Dropdown Menu */}
           <AnimatePresence>
             {showProfileMenu && (
               <>
@@ -261,7 +272,16 @@ export function StudentHeader({ user, onLogout }: StudentHeaderProps) {
                     }}
                     className="w-full text-left px-4 py-2 text-xs font-bold text-gray-700 hover:bg-[#fff7fa] hover:text-[#f14f98] transition-colors"
                   >
-                    Settings & Profile
+                    Profile & Settings
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      window.dispatchEvent(new CustomEvent("goc_navigate_settings", { detail: "Extension" }));
+                    }}
+                    className="w-full text-left px-4 py-2 text-xs font-bold text-gray-700 hover:bg-[#fff7fa] hover:text-[#f14f98] transition-colors"
+                  >
+                    Extension Info
                   </button>
                   <button
                     onClick={() => {
@@ -276,17 +296,6 @@ export function StudentHeader({ user, onLogout }: StudentHeaderProps) {
               </>
             )}
           </AnimatePresence>
-        </div>
-
-        {/* More */}
-        <div className="relative">
-          <button
-            onClick={onLogout}
-            className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-[#8b7e85] text-base hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
-            title="Logout"
-          >
-            <MoreVertical className="h-[18px] w-[18px]" />
-          </button>
         </div>
       </div>
     </div>
