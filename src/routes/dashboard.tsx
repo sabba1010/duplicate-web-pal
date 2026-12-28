@@ -23,7 +23,7 @@ export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
 });
 
-export function DashboardPage() {
+function DashboardPage() {
   const navigate = useNavigate();
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [verificationError, setVerificationError] = useState("");
