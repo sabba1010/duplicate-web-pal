@@ -34,7 +34,12 @@ import {
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
-import { useLiveChat, LiveChatMessageItem, ChatOpportunityRef } from "@/hooks/useLiveChat";
+import {
+  useLiveChat,
+  LiveChatMessageItem,
+  ChatOpportunityRef,
+  CircleItem,
+} from "@/hooks/useLiveChat";
 import { API_BASE } from "@/lib/api";
 
 interface StudentLiveChatProps {
@@ -90,6 +95,7 @@ export function StudentLiveChat({ user, isAdminView = false }: StudentLiveChatPr
 
   // Tab & UI state
   const [activeTab, setActiveTab] = useState<"chat" | "community" | "mentors">("chat");
+  const [circleInviteId, setCircleInviteId] = useState("");
   const [isMinimized, setIsMinimized] = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState<boolean>(false);
   const [notificationsMuted, setNotificationsMuted] = useState<boolean>(false);
@@ -107,6 +113,22 @@ export function StudentLiveChat({ user, isAdminView = false }: StudentLiveChatPr
   const [newCircleDesc, setNewCircleDesc] = useState<string>("");
   const [newCircleIcon, setNewCircleIcon] = useState<string>("🔬");
   const [isCreatingCircle, setIsCreatingCircle] = useState<boolean>(false);
+
+  useEffect(() => {
+    const inviteId = new URLSearchParams(window.location.search).get("circleId");
+    if (inviteId) {
+      setCircleInviteId(inviteId);
+      setActiveTab("community");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!circleInviteId || !circles.some((circle) => circle._id === circleInviteId)) return;
+    document.getElementById(`community-circle-${circleInviteId}`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }, [circleInviteId, circles]);
 
   // Message Input & Reply state
   const [newMsgText, setNewMsgText] = useState("");
@@ -223,7 +245,10 @@ export function StudentLiveChat({ user, isAdminView = false }: StudentLiveChatPr
     setShowOpportunityModal(true);
     setLoadingOpps(true);
     try {
-      const res = await fetch(`${API_BASE}/api/opportunities`);
+      const token = localStorage.getItem("goc_token");
+      const res = await fetch(`${API_BASE}/api/opportunities`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (res.ok) {
         const data = await res.json();
         setPublishedOpps(data.opportunities || []);
@@ -381,6 +406,29 @@ export function StudentLiveChat({ user, isAdminView = false }: StudentLiveChatPr
     navigator.clipboard.writeText(content);
     toast.success("Message copied to clipboard");
     setActiveActionMenuId(null);
+  };
+
+  const handleShareCircle = async (circle: CircleItem) => {
+    const shareUrl = new URL("/dashboard", window.location.origin);
+    shareUrl.searchParams.set("circleId", circle._id);
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `Join ${circle.name}`,
+          text: `Join my Community Circle: ${circle.name}`,
+          url: shareUrl.toString(),
+        });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl.toString());
+        toast.success("Circle invite link copied");
+      } else {
+        toast.error("Sharing is not supported on this device");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      toast.error(error instanceof Error ? error.message : "Unable to share this circle");
+    }
   };
 
   // Delete own message (Real Backend)
@@ -939,33 +987,74 @@ export function StudentLiveChat({ user, isAdminView = false }: StudentLiveChatPr
               </div>
               <div className="space-y-2">
                 {circles.map((c) => (
-                  <div key={c._id} className="p-3 border border-gray-200 rounded-xl bg-white flex items-center justify-between text-xs hover:border-indigo-200 transition-colors">
+                  <div
+                    key={c._id}
+                    id={`community-circle-${c._id}`}
+                    className={`p-3 border rounded-xl bg-white flex items-center justify-between text-xs transition-colors ${
+                      circleInviteId === c._id
+                        ? "border-indigo-400 ring-2 ring-indigo-100"
+                        : "border-gray-200 hover:border-indigo-200"
+                    }`}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0 pr-2">
                       <span className="text-xl shrink-0">{c.icon || "🔬"}</span>
                       <div className="min-w-0">
                         <div className="font-bold text-gray-900 truncate">{c.name}</div>
-                        <div className="text-[10px] text-gray-400 truncate">{c.description || "Community circle for students"}</div>
-                        <div className="text-[9.5px] font-extrabold text-indigo-600 mt-0.5">{c.membersCount} members</div>
+                        <div className="text-[10px] text-gray-400 truncate">
+                          {c.description || "Community circle for students"}
+                        </div>
+                        <div className="text-[9.5px] font-extrabold text-indigo-600 mt-0.5">
+                          {c.membersCount} members
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
-                        onClick={() => joinCircle(c._id)}
-                        className={`text-[10.5px] font-extrabold px-2.5 py-1 rounded-full cursor-pointer transition-colors ${c.isMember
+                        onClick={async () => {
+                          const wasMember = c.isMember;
+                          const success = await joinCircle(c._id);
+                          if (!success) {
+                            toast.error(
+                              wasMember
+                                ? "Unable to leave this circle"
+                                : "Unable to join this circle",
+                            );
+                            return;
+                          }
+                          if (wasMember) {
+                            toast.success(`Left "${c.name}"`);
+                          } else {
+                            toast.success(`Joined "${c.name}"`);
+                            switchRoom(c.roomId);
+                            setActiveTab("chat");
+                          }
+                        }}
+                        className={`text-[10.5px] font-extrabold px-2.5 py-1 rounded-full cursor-pointer transition-colors ${
+                          c.isMember
                             ? "bg-gray-100 text-gray-700 hover:bg-red-50 hover:text-red-600 border border-gray-200"
                             : "bg-indigo-50 text-[#4f46e5] hover:bg-indigo-100 border border-indigo-200"
-                          }`}
+                        }`}
                       >
                         {c.isMember ? "Joined" : "+ Join"}
                       </button>
+                      {c.isMember && (
+                        <button
+                          onClick={() => {
+                            switchRoom(c.roomId);
+                            setActiveTab("chat");
+                          }}
+                          className="text-[10.5px] font-extrabold text-white bg-[#4f46e5] hover:bg-indigo-700 px-3 py-1 rounded-full cursor-pointer transition-colors shadow-xs"
+                        >
+                          Open Chat
+                        </button>
+                      )}
                       <button
-                        onClick={() => {
-                          switchRoom(c.roomId);
-                          setActiveTab("chat");
-                        }}
-                        className="text-[10.5px] font-extrabold text-white bg-[#4f46e5] hover:bg-indigo-700 px-3 py-1 rounded-full cursor-pointer transition-colors shadow-xs"
+                        onClick={() => handleShareCircle(c)}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer transition-colors"
+                        title={`Share ${c.name}`}
+                        aria-label={`Share ${c.name}`}
                       >
-                        Open Chat
+                        <Share2 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={async () => {

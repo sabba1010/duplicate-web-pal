@@ -48,7 +48,10 @@ export function useStudentDashboardOpportunities() {
   return useQuery({
     queryKey: studentDashboardOpportunitiesQueryKey,
     queryFn: async () => {
-      const response = await fetch(`${API_BASE}/api/opportunities`);
+      const token = localStorage.getItem("goc_token");
+      const response = await fetch(`${API_BASE}/api/opportunities`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (!response.ok) throw new Error("Failed to load opportunities");
       const data = await response.json();
       return (data.opportunities || []) as StudentDashboardOpportunity[];

@@ -37,7 +37,10 @@ export function AdminOpportunitiesView() {
 
   const fetchOpportunities = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/opportunities`);
+      const token = localStorage.getItem("goc_token");
+      const res = await fetch(`${API_BASE}/api/opportunities`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json();
       if (res.ok) {
         setOpportunities(data.opportunities);

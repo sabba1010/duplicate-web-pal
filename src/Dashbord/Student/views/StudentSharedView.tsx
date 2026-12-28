@@ -33,6 +33,7 @@ export function StudentSharedView() {
   const [referrals, setReferrals] = useState<ReferralRecord[]>([]);
   const [opportunities, setOpportunities] = useState<OpportunityOption[]>([]);
   const [user, setUser] = useState<{ username?: string } | null>(null);
+  const [hasOpportunityAccess, setHasOpportunityAccess] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showShareModal, setShowShareModal] = useState(false);
@@ -54,7 +55,7 @@ export function StudentSharedView() {
       const headers = { Authorization: `Bearer ${token}` };
       const [sharesRes, opportunitiesRes, userRes, referralsRes] = await Promise.all([
         fetch(`${API_BASE}/api/users/shared`, { headers }),
-        fetch(`${API_BASE}/api/opportunities`),
+        fetch(`${API_BASE}/api/opportunities`, { headers }),
         fetch(`${API_BASE}/api/users/me`, { headers }),
         fetch(`${API_BASE}/api/users/referrals`, { headers }),
       ]);
@@ -66,7 +67,7 @@ export function StudentSharedView() {
       ]);
       if (!sharesRes.ok)
         throw new Error(sharesData.message || "Failed to load shared opportunities");
-      if (!opportunitiesRes.ok)
+      if (!opportunitiesRes.ok && opportunitiesRes.status !== 403)
         throw new Error(opportunitiesData.message || "Failed to load opportunities");
       if (!userRes.ok) throw new Error(userData.message || "Failed to load your profile");
       if (!referralsRes.ok)
@@ -75,6 +76,7 @@ export function StudentSharedView() {
       setReceived(sharesData.received || []);
       setSent(sharesData.sent || []);
       setReferrals(referralsData.referrals || []);
+      setHasOpportunityAccess(opportunitiesRes.ok);
       setOpportunities(
         (opportunitiesData.opportunities || []).filter(
           (item: OpportunityOption) => item.status === "Published",
@@ -246,13 +248,26 @@ export function StudentSharedView() {
           )}
 
           <div className="mt-4 pt-4 border-t border-pink-50">
-            <button
-              onClick={() => setShowShareModal(true)}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl border border-dashed border-pink-200 text-[12px] font-semibold text-[#e04f96] hover:bg-pink-50 transition-colors"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              Share an opportunity with a friend
-            </button>
+            {hasOpportunityAccess ? (
+              <button
+                onClick={() => setShowShareModal(true)}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl border border-dashed border-pink-200 text-[12px] font-semibold text-[#e04f96] hover:bg-pink-50 transition-colors"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Share an opportunity with a friend
+              </button>
+            ) : (
+              <button
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("goc_navigate_settings", { detail: "Resources" }),
+                  )
+                }
+                className="w-full text-center text-[11px] font-semibold text-[#e04f96] hover:underline"
+              >
+                Get membership to share new opportunities
+              </button>
+            )}
           </div>
         </motion.div>
 

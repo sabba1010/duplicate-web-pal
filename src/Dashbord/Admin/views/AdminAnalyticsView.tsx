@@ -23,7 +23,9 @@ export function AdminAnalyticsView() {
           fetch(`${API_BASE}/api/users`, {
             headers: { Authorization: `Bearer ${token}` },
           }),
-          fetch(`${API_BASE}/api/opportunities`),
+          fetch(`${API_BASE}/api/opportunities`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
           fetch(`${API_BASE}/api/users/submissions`, {
             headers: { Authorization: `Bearer ${token}` },
           }),

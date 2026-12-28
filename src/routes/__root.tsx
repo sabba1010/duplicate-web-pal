@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import gocLogo from "../Assets/logo.png";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -86,7 +87,7 @@ function NotFoundComponent() {
       ],
       links: [
         { rel: "stylesheet", href: appCss },
-        { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+        { rel: "icon", href: gocLogo, type: "image/png" },
         { rel: "preconnect", href: "https://fonts.googleapis.com" },
         { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "" },
         {

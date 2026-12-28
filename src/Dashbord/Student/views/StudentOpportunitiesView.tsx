@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Bookmark, Users, GraduationCap, Globe, MapPin } from "lucide-react";
+import { Search, Bookmark, Users, GraduationCap, Globe, MapPin, Lock, CreditCard } from "lucide-react";
 import { useState, useEffect } from "react";
 import { StudentOpportunityDetailView } from "./StudentOpportunityDetailView";
 import { API_BASE } from "../../../lib/api";
@@ -118,15 +118,32 @@ export function StudentOpportunitiesView() {
   const [opportunities, setOpportunities] = useState<OppCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
+  const [hasAccess, setHasAccess] = useState<boolean | null>(null);
+  const [accessError, setAccessError] = useState("");
 
   const fetchOppsAndUser = async () => {
     try {
       const token = localStorage.getItem("goc_token");
-      
+      const headers = { Authorization: `Bearer ${token}` };
+      const subscriptionRes = await fetch(`${API_BASE}/api/subscription/status`, { headers });
+      const subscriptionData = await subscriptionRes.json();
+      if (!subscriptionRes.ok) {
+        throw new Error(subscriptionData.message || "Could not verify your membership.");
+      }
+
+      const allowed = Boolean(subscriptionData.subscription?.hasAccess);
+      setHasAccess(allowed);
+      setAccessError("");
+      if (!allowed) {
+        setOpportunities([]);
+        setUser(null);
+        return;
+      }
+
       const [oppsRes, userRes] = await Promise.all([
-        fetch(`${API_BASE}/api/opportunities`),
+        fetch(`${API_BASE}/api/opportunities`, { headers }),
         fetch(`${API_BASE}/api/users/me`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers
         })
       ]);
 
@@ -136,14 +153,20 @@ export function StudentOpportunitiesView() {
           .filter((o: any) => o.status === "Published")
           .map((o: any) => ({ ...o, id: o._id }));
         setOpportunities(mapped);
+      } else {
+        const data = await oppsRes.json();
+        throw new Error(data.message || "Failed to load opportunities");
       }
 
       if (userRes.ok) {
         const data = await userRes.json();
         setUser(data.user);
+      } else {
+        const data = await userRes.json();
+        throw new Error(data.message || "Failed to load your account");
       }
     } catch (err) {
-      console.error("Failed to load data", err);
+      setAccessError(err instanceof Error ? err.message : "Could not load opportunities.");
     } finally {
       setLoading(false);
     }
@@ -177,6 +200,44 @@ export function StudentOpportunitiesView() {
       fetchOppsAndUser();
     }
   };
+
+  if (loading) {
+    return <div className="p-10 text-center text-sm font-semibold text-[#8b7e85]">Checking membership...</div>;
+  }
+
+  if (accessError) {
+    return (
+      <div className="mx-auto max-w-xl rounded-3xl border border-rose-100 bg-rose-50 p-8 text-center">
+        <p className="text-sm font-bold text-rose-700">{accessError}</p>
+        <button onClick={() => { setLoading(true); void fetchOppsAndUser(); }} className="mt-4 rounded-xl bg-[#e04f96] px-5 py-2.5 text-sm font-bold text-white">
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (hasAccess === false) {
+    return (
+      <div className="mx-auto flex min-h-[420px] max-w-2xl flex-col items-center justify-center rounded-3xl border border-pink-100 bg-gradient-to-br from-white to-pink-50 p-8 text-center shadow-sm">
+        <div className="mb-4 rounded-2xl bg-pink-100 p-4 text-[#e04f96]">
+          <Lock className="h-8 w-8" />
+        </div>
+        <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#e04f96]">
+          <CreditCard className="h-3.5 w-3.5" /> Membership required
+        </p>
+        <h1 className="text-2xl font-black text-[#2d1b28]">Unlock Opportunities</h1>
+        <p className="mt-2 max-w-md text-sm font-medium leading-relaxed text-[#8b7e85]">
+          An active Monthly or Yearly membership is required to browse scholarships, internships, and programs.
+        </p>
+        <button
+          onClick={() => window.dispatchEvent(new CustomEvent("goc_navigate_settings", { detail: "Resources" }))}
+          className="mt-6 rounded-xl bg-[#e04f96] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#c43d83]"
+        >
+          View membership plans
+        </button>
+      </div>
+    );
+  }
 
   if (selectedOpp) {
     return (
